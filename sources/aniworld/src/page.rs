@@ -6,11 +6,58 @@ pub fn page<'a>(status:&ExtensionResponseStatus,http:Option<i32>,url:Option<&str
     if *status!=ExtensionResponseStatus::OK||!http.is_some_and(|s|(200..300).contains(&s))||url!=Some(expected)||!hash(hash_value){return Err(());}
     let body=body.ok_or(())?;if body.trim().is_empty(){return Err(());}Document::parse(body)
 }
-pub fn series(d:&Document,expected:&str)->Result<String>{
+fn canonical(d:&Document)->Result<String>{
     let n=d.unique(1..d.nodes.len(),|n|n.tag=="link"&&n.attr("rel").is_some_and(|r|r.split_ascii_whitespace().any(|v|v=="canonical")))?;
-    if d.nodes[n].attr("href").and_then(route::url).as_deref()!=Some(expected){return Err(());}
-    let head=d.unique(1..d.nodes.len(),|n|n.class("series-title"))?;
-    let h=d.unique(d.descendants(head),|n|n.tag=="h1")?;d.text(h,1024)
+    d.nodes[n].attr("href").and_then(route::url).ok_or(())
+}
+/// Series overview: `h1.series-hero__title` under a canonical link for the same series.
+/// A season-less overview request is served with the first season as its canonical
+/// (`/anime/227` -> `/anime/227/staffel-1`), so only that one widening is accepted.
+pub fn series(d:&Document,expected:&str)->Result<String>{
+    let found=canonical(d)?;
+    if found!=expected{
+        let want=route::parse(expected).ok_or(())?;let got=route::parse(&found).ok_or(())?;
+        if want.season.is_some()||want.episode.is_some()||got.key!=want.key||got.season.is_none()||got.episode.is_some(){return Err(());}
+    }
+    let h=d.unique(1..d.nodes.len(),|n|n.tag=="h1"&&n.class("series-hero__title"))?;d.text(h,1024)
+}
+/// Language labels of the redesigned pages, e.g. `Deutsch · Untertitel` or
+/// `Englisch · Synchron`. Anything outside this two-part vocabulary fails closed.
+fn label_track(label:&str)->Result<TrackClass>{
+    let mut parts=label.split('\u{b7}').map(str::trim);
+    let(language,kind)=(parts.next().ok_or(())?,parts.next().ok_or(())?);
+    if parts.next().is_some()||!matches!(kind,"Untertitel"|"Synchron"){return Err(());}
+    if language=="Deutsch"{return Ok(TrackClass::German(if kind=="Untertitel"{ObservationTrack::DE_SUB}else{ObservationTrack::DE_DUB}));}
+    let lower=language.to_lowercase();
+    if !lower.is_empty()&&lower.chars().all(char::is_alphabetic)&&foreign_word(&lower){return Ok(TrackClass::Foreign);}
+    Err(())
+}
+/// Recent-listing row language: the `aria-label` must agree with the row's `data-kind`.
+pub fn row_track(label:&str,kind:&str)->Result<Option<ObservationTrack>>{
+    let expected=match kind{"sub"=>"Untertitel","dub"=>"Synchron",_=>return Err(())};
+    if !label.trim_end().ends_with(expected){return Err(());}
+    Ok(match label_track(label)?{TrackClass::German(t)=>Some(t),TrackClass::Foreign=>None})
+}
+/// Hoster track key, e.g. `de` (German audio) or `ja+de` (Japanese audio, German subtitles).
+fn key_track(key:&str)->Result<TrackClass>{
+    if key.is_empty()||key.len()>16||!key.bytes().all(|b|b.is_ascii_lowercase()||b==b'+'){return Err(());}
+    let mut parts=key.split('+');let audio=parts.next().ok_or(())?;let subtitle=parts.next();
+    if parts.next().is_some()||audio.len()!=2||subtitle.is_some_and(|s|s.len()!=2||s==audio){return Err(());}
+    Ok(match(audio,subtitle){("de",None)=>TrackClass::German(ObservationTrack::DE_DUB),(_,Some("de"))=>TrackClass::German(ObservationTrack::DE_SUB),("de",Some(_))=>return Err(()),_=>TrackClass::Foreign})
+}
+fn same_class(a:&TrackClass,b:&TrackClass)->bool{
+    match(a,b){(TrackClass::German(x),TrackClass::German(y))=>x==y,(TrackClass::Foreign,TrackClass::Foreign)=>true,_=>false}
+}
+/// `22/7 · Staffel 1 · Episode 1` -> title, season, episode. The title may itself contain a dot.
+fn episode_context(text:&str)->Result<(String,i32,String)>{
+    let mut parts=text.rsplitn(3,'\u{b7}').map(str::trim);
+    let episode=parts.next().ok_or(())?.strip_prefix("Episode ").ok_or(())?;
+    let season=parts.next().ok_or(())?.strip_prefix("Staffel ").ok_or(())?;
+    let title=parts.next().ok_or(())?;
+    let season=route::integer(season,9999).filter(|s|s.to_string()==season).ok_or(())?;
+    let episode=route::episode(episode).ok_or(())?;
+    if title.is_empty()||title.len()>1024{return Err(());}
+    Ok((title.into(),season,episode))
 }
 #[derive(Clone)]
 enum TrackClass { German(ObservationTrack), Foreign }
@@ -68,9 +115,6 @@ fn track(n:&Node)->Result<TrackClass>{
     if known_foreign(&s){return Ok(TrackClass::Foreign);}
     Err(())
 }
-pub fn tracks(d:&Document,n:usize)->Result<Vec<ObservationTrack>>{
-    tracks_impl(d,n,None)
-}
 pub struct TrackCache(BTreeMap<u64,Vec<(usize,TrackClass)>>);
 impl TrackCache { pub fn new()->Self{Self(BTreeMap::new())} }
 fn marker_hash(n:&Node)->u64{
@@ -105,27 +149,34 @@ fn tracks_impl(d:&Document,n:usize,mut cache:Option<&mut TrackCache>)->Result<Ve
 }
 pub fn tracks_cached(d:&Document,n:usize,cache:&mut TrackCache)->Result<Vec<ObservationTrack>>{tracks_impl(d,n,Some(cache))}
 pub fn episode(d:&Document,expected:&str,season:i32,number:&str)->Result<(String,Vec<ObservationTrack>)>{
-    let title=series(d,expected)?;
-    let n=d.unique(1..d.nodes.len(),|n|n.class("hosterSiteTitle"))?;
-    if d.nodes[n].attr("data-season").and_then(|s|route::integer(s,9999))!=Some(season)||d.nodes[n].attr("data-episode").and_then(route::episode).as_deref()!=Some(number){return Err(());}
-    let video=d.unique(1..d.nodes.len(),|n|n.class("hosterSiteVideo"))?;
-    let language=d.unique(d.descendants(video),|n|n.class("changeLanguageBox"))?;
-    let mut mappings:Vec<(String,Option<ObservationTrack>)>=vec![];
-    for i in d.descendants(language){if d.nodes[i].tag=="img"{
-        let key=d.nodes[i].attr("data-lang-key").ok_or(())?;
-        if key.is_empty()||key.len()>4||!key.bytes().all(|b|b.is_ascii_digit())||mappings.iter().any(|(k,_)|k==key){return Err(());}
-        let mapped=match track(&d.nodes[i])?{TrackClass::German(t)=>Some(t),TrackClass::Foreign=>None};
-        mappings.push((key.to_string(),mapped));if mappings.len()>16{return Err(());}
+    if canonical(d)?!=expected{return Err(());}
+    let heading=d.unique(1..d.nodes.len(),|n|n.tag=="h1"&&n.class("episode-title"))?;
+    let context=d.unique(d.descendants(heading),|n|n.class("episode-title__context"))?;
+    let(title,found_season,found_number)=episode_context(&d.text(context,1100)?)?;
+    if found_season!=season||found_number!=number{return Err(());}
+    let bar=d.unique(1..d.nodes.len(),|n|n.class("host-bar"))?;
+    let languages=d.unique(d.descendants(bar),|n|n.class("hb-langs"))?;
+    let mut mappings:Vec<(&str,TrackClass)>=vec![];
+    for i in d.descendants(languages){if d.nodes[i].tag=="button"&&d.nodes[i].class("hb-lang"){
+        let key=d.nodes[i].attr("data-track-key").ok_or(())?;
+        if mappings.iter().any(|(k,_)|*k==key){return Err(());}
+        mappings.push((key,key_track(key)?));if mappings.len()>16{return Err(());}
     }}
     let mut available=vec![];let mut rows=0;
-    for i in d.descendants(video){if d.nodes[i].tag=="li"&&d.nodes[i].attr("data-lang-key").is_some(){
+    for i in d.descendants(bar){if d.nodes[i].tag=="li"&&d.nodes[i].class("hb-host-li"){
         rows+=1;if rows>256{return Err(());}
-        let k=d.nodes[i].attr("data-lang-key").ok_or(())?;
-        let Some((_,Some(t)))=mappings.iter().find(|(v,_)|v==k)else{continue;};
-        let links:Vec<_>=d.descendants(i).filter(|n|d.nodes[*n].tag=="a"&&d.nodes[*n].class("watchEpisode")).collect();
-        if links.len()!=1{continue;}
-        let Some(id)=d.nodes[links[0]].attr("href").and_then(|v|v.strip_prefix("/redirect/"))else{continue;};
+        let key=d.nodes[i].attr("data-track-key").ok_or(())?;
+        let Some((_,class))=mappings.iter().find(|(k,_)|*k==key)else{return Err(());};
+        let items:Vec<_>=d.descendants(i).filter(|n|d.nodes[*n].tag=="button"&&d.nodes[*n].class("hb-host-item")).collect();
+        if items.len()!=1{continue;}let item=&d.nodes[items[0]];
+        // The row and its button repeat the track and link; a disagreement is a contradiction, not a skip.
+        if item.attr("data-track-key")!=Some(key)||item.attr("data-link-id")!=d.nodes[i].attr("data-hb-link-id"){return Err(());}
+        if !same_class(class,&label_track(item.attr("data-language-label").ok_or(())?)?){return Err(());}
+        let TrackClass::German(t)=class else{continue;};
+        let Some(id)=item.attr("data-link-id")else{continue;};
         if id.is_empty()||id.len()>16||!id.bytes().all(|b|b.is_ascii_digit()){continue;}
+        let Some(token)=item.attr("data-play-url").and_then(|v|v.strip_prefix("/r?t="))else{continue;};
+        if token.is_empty()||token.len()>4096||!token.bytes().all(|b|b.is_ascii_alphanumeric()||b"+/=-_.%".contains(&b)){continue;}
         if !available.contains(t){available.push(t.clone());}
     }}
     Ok((title,available))

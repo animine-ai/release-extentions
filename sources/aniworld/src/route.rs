@@ -23,7 +23,9 @@ fn path(value:&str)->Option<&str> {
 }
 pub fn url(value:&str)->Option<String> {Some(join(&[ORIGIN,path(value)?]))}
 pub fn parse(value:&str)->Option<Route>{
-    let path=path(value)?.strip_prefix("/anime/stream/")?;
+    // Since the December 2026 redesign series live directly under /anime/{key}.
+    // The retired /anime/stream/ prefix now redirects, so it is never a valid route.
+    let path=path(value)?.strip_prefix("/anime/")?;
     let mut parts=path.split('/');let series_key=parts.next()?;
     if !key(series_key){return None;}
     let season_part=parts.next();let episode_part=parts.next();if parts.next().is_some(){return None;}
@@ -36,7 +38,7 @@ pub fn parse(value:&str)->Option<Route>{
 }
 pub fn series(key:&str,season:Option<i32>)->Option<String>{
     if !self::key(key)||season.is_some_and(|s|!(1..=9999).contains(&s)){return None;}
-    let base=join(&[ORIGIN,"/anime/stream/",key]);Some(match season {Some(s)=>join(&[&base,"/staffel-",&s.to_string()]),None=>base})
+    let base=join(&[ORIGIN,"/anime/",key]);Some(match season {Some(s)=>join(&[&base,"/staffel-",&s.to_string()]),None=>base})
 }
 pub fn exact(key:&str,season:i32,episode:&str)->Option<String>{
     let base=series(key,Some(season))?;self::episode(episode)?;Some(join(&[&base,"/episode-",episode]))
@@ -47,11 +49,26 @@ pub fn label(value:&str)->Option<(i32,String)>{
     Some((integer(s,9999)?,integer(e,9999)?.to_string()))
 }
 // Film routes are listing identity only. They must never be treated as an episode navigation hint.
+// AniWorld keeps films either under /filme/film-N or, since the December 2026 redesign, as
+// season 0 (/staffel-0/episode-N), the same way the calendar labels them (S00E02).
 pub fn film(value:&str)->Option<(String,String)>{
-    let mut parts=path(value)?.strip_prefix("/anime/stream/")?.split('/');
-    let key=parts.next()?;if !self::key(key)||parts.next()? != "filme"{return None;}
-    let number=episode(parts.next()?.strip_prefix("film-")?)?;
+    let mut parts=path(value)?.strip_prefix("/anime/")?.split('/');
+    let key=parts.next()?;if !self::key(key){return None;}
+    let (kind,item)=(parts.next()?,parts.next()?);
+    let number=match kind{
+        "filme"=>episode(item.strip_prefix("film-")?)?,
+        "staffel-0"=>episode(item.strip_prefix("episode-")?)?,
+        _=>return None,
+    };
     if parts.next().is_some(){return None;}Some((key.into(),number))
+}
+/// `S00E02` (season 0), as the films of the recent list and the calendar are labelled.
+pub fn zero_label(value:&str)->Option<String>{
+    let compact:String=value.chars().filter(|c|!c.is_whitespace()).collect();
+    let(season,number)=compact.strip_prefix('S')?.split_once('E')?;
+    // Exactly the spelling the site uses; "S0" or "S000" would be a different label.
+    if season!="00"{return None;}
+    Some(integer(number,9999)?.to_string())
 }
 pub fn film_label(value:&str)->Option<String>{
     let compact:String=value.chars().filter(|c|!c.is_whitespace()).collect();
@@ -75,6 +92,12 @@ pub fn time(value:&str)->Option<String>{
 }
 #[cfg(test)] mod tests {
     use super::*;
-    #[test] fn route_fail_closed(){for u in ["http://aniworld.to/anime/stream/a","https://aniworld.to.evil/anime/stream/a","//aniworld.to/anime/stream/a","/anime/stream/a/../b","/anime/stream/A","/anime/stream/a/staffel-01","/anime/stream/a/staffel-1/episode-1.5","/anime/stream/a?x=1"]{assert!(parse(u).is_none(),"{u}");}}
+    #[test] fn route_fail_closed(){for u in ["http://aniworld.to/anime/a","https://aniworld.to.evil/anime/a","//aniworld.to/anime/a","/anime/a/../b","/anime/A","/anime/a/staffel-01","/anime/a/staffel-1/episode-1.5","/anime/a?x=1","/anime/stream/a/staffel-1/episode-1","/anime/stream/a/staffel-1","https://aniworld.to/anime/stream/a/staffel-1/episode-1"]{assert!(parse(u).is_none(),"{u}");}}
+    #[test] fn current_routes_round_trip(){
+        assert_eq!(parse("/anime/fixture-series/staffel-2/episode-9"),Some(Route{key:"fixture-series".into(),season:Some(2),episode:Some("9".into())}));
+        assert_eq!(parse("https://aniworld.to/anime/227/staffel-1"),Some(Route{key:"227".into(),season:Some(1),episode:None}));
+        assert_eq!(series("fixture-series",None).as_deref(),Some("https://aniworld.to/anime/fixture-series"));
+        assert_eq!(exact("fixture-series",1,"1").as_deref(),Some("https://aniworld.to/anime/fixture-series/staffel-1/episode-1"));
+    }
     #[test] fn wall_dates(){assert_eq!(date("Mi, 30.09.2026 (heute)"),Some("30.09.2026".into()));for s in ["29.02.2025","32.09.2026","31.04.2026","2026-09-30"]{assert_eq!(date(s),None);}assert_eq!(time("~ 02:30 Uhr"),Some("02:30".into()));assert_eq!(time("25:30 Uhr"),None);}
 }

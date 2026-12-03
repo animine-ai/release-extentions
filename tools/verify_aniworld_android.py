@@ -19,8 +19,8 @@ assert re.fullmatch('[0-9a-f]{64}', proof['packageDigest'])
 assert proof['generatedVectorCount'] == len(json.loads(Path(cases_path).read_text()))
 assert set(proof['releasePlanRoles']) == {'CALENDAR', 'RECENT', 'POSTPONEMENT', 'DIRECT'}
 assert [proof[k] for k in ['calendarObservations', 'recentObservations', 'postponementObservations', 'directObservations']] == [2, 2, 2, 1]
-assert proof['overviewNavigationUrl'] == 'https://aniworld.to/anime/stream/fixture-series'
-assert proof['episodeNavigationUrl'] == 'https://aniworld.to/anime/stream/fixture-series/staffel-1/episode-1'
+assert proof['overviewNavigationUrl'] == 'https://aniworld.to/anime/fixture-series'
+assert proof['episodeNavigationUrl'] == 'https://aniworld.to/anime/fixture-series/staffel-1/episode-1'
 assert proof['moduleDigestMismatchRejected'] == 'INVALID_INPUT'
 assert proof['responseBodyDigestMismatchRejected'] == 'HOST_VALIDATION_FAILED'
 assert proof['failClosedVectors'] == {

@@ -2,44 +2,41 @@
 <html lang="de">
 <head>
   <meta charset="utf-8">
-  <link rel="canonical" href="https://aniworld.to/anime/stream/fixture-series/staffel-1/episode-1">
+  <link rel="canonical" href="/anime/fixture-series/staffel-1/episode-1">
   <title>Episode fixture</title>
 </head>
 <body>
-  <div class="series-title">
-    <h1>Fixture Series</h1>
+  <div class="d-flex justify-content-between align-items-start gap-2">
+    <h1 class="episode-title">
+      <span class="episode-title__context">
+        Fixture Series
+        · Staffel 1
+        · Episode 1
+      </span>
+      <span class="episode-title__main">Fixture Episode</span>
+    </h1>
   </div>
-
-  <div class="hosterSiteTitle" data-season="1" data-episode="1">
-    <h2><small class="episodeEnglishTitle">Episode 1</small></h2>
-  </div>
-
-  <div class="hosterSiteVideo">
-    <div class="changeLanguage">
-      <div class="changeLanguageBox">
-        <strong>Sprache:</strong>
-        <img data-lang-key="3" title="mit Untertitel Deutsch" alt="German subtitles">
-        <img data-lang-key="2" title="mit Untertitel Englisch" alt="English subtitles">
-      </div>
+  <div id="episode-links" class="host-bar" data-initial-track="ja+de">
+    <div class="hb-langs" role="group" aria-label="Sprache">
+      <button type="button" class="hb-lang hb-lang-item active" data-track-key="ja+de" aria-pressed="true" title="Audio Japanisch · Untertitel Deutsch">
+        <span class="hb-lang__line"><span class="hb-lang__main">Audio Japanisch</span></span>
+        <span class="hb-lang__line hb-lang__line--sub"><span>Untertitel Deutsch</span></span>
+      </button>
+      <button type="button" class="hb-lang hb-lang-item" data-track-key="ja+en" aria-pressed="false" title="Audio Japanisch · Untertitel Englisch">
+        <span class="hb-lang__line"><span class="hb-lang__main">Audio Japanisch</span></span>
+        <span class="hb-lang__line hb-lang__line--sub"><span>Untertitel Englisch</span></span>
+      </button>
     </div>
-    <ul class="row">
-      <li class="col-md-3 col-xs-12 col-sm-6" data-lang-key="3">
-        <div>
-          <a class="watchEpisode" href="/redirect/990001">
-            <h4>Fixture stream</h4>
-            <div class="hosterSiteVideoButton">Video öffnen</div>
-          </a>
-        </div>
-      </li>
-      <li class="col-md-3 col-xs-12 col-sm-6" data-lang-key="2">
-        <div>
-          <a class="watchEpisode" href="/redirect/990002">
-            <h4>Fixture stream</h4>
-            <div class="hosterSiteVideoButton">Video öffnen</div>
-          </a>
-        </div>
-      </li>
-    </ul>
+    <div class="hb-row hb-row--secondary">
+      <ul class="dropdown-menu hb-menu">
+          <li class="hb-host-li" data-track-key="ja+de" data-hb-link-id="990001">
+            <button type="button" class="link-box dropdown-item hb-item hb-host-item" data-link-id="990001" data-play-url="/r?t=fixture-token-990001" data-provider-name="Fixture Host" data-language-label="Deutsch · Untertitel" data-track-key="ja+de" data-language-id="3">Fixture Host</button>
+          </li>
+          <li class="hb-host-li" data-track-key="ja+en" data-hb-link-id="990002" hidden>
+            <button type="button" class="link-box dropdown-item hb-item hb-host-item" data-link-id="990002" data-play-url="/r?t=fixture-token-990002" data-provider-name="Fixture Host" data-language-label="Englisch · Untertitel" data-track-key="ja+en" data-language-id="2">Fixture Host</button>
+          </li>
+      </ul>
+    </div>
   </div>
 </body>
 </html>

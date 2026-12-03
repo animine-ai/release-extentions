@@ -63,55 +63,123 @@
       "capturedAtEvidence": "capture-metadata.json capturedAt",
       "rawBytes": 35942,
       "rawSha256": "3603453a93345aa31225ea9be38407c879e553583a6b8aa749ef6cad3f7cb768"
+    },
+    {
+      "name": "recent-2026-12",
+      "evidenceFile": "live-1.html (task workspace evidence, not retained in the repository)",
+      "requestedUrl": "https://aniworld.to/neue-episoden",
+      "finalUrl": "https://aniworld.to/neue-episoden",
+      "httpStatus": 200,
+      "capturedAt": "2026-12-03T08:30:00.707263+00:00",
+      "capturedAtEvidence": "Raw capture filesystem modification time; the response Date header was not retained.",
+      "rawBytes": 432834,
+      "rawSha256": "ebb8a0a014085b769166e4dd1ddb8e8801ef4be490117635d5f7b5e58f70c272"
+    },
+    {
+      "name": "calendar-2026-12",
+      "evidenceFile": "live-2.html (task workspace evidence, not retained in the repository)",
+      "requestedUrl": "https://aniworld.to/animekalender",
+      "finalUrl": "https://aniworld.to/animekalender",
+      "httpStatus": 200,
+      "capturedAt": "2026-12-03T08:30:01.559263+00:00",
+      "capturedAtEvidence": "Raw capture filesystem modification time; the response Date header was not retained.",
+      "rawBytes": 73130,
+      "rawSha256": "56925368205f9b4d9ecbe23b2ca16c5ce11b259a5389170d4da0ac75dba8da9d"
+    },
+    {
+      "name": "series-2026-12",
+      "evidenceFile": "live-7.html (task workspace evidence, not retained in the repository)",
+      "requestedUrl": "https://aniworld.to/anime/227",
+      "finalUrl": "https://aniworld.to/anime/227",
+      "httpStatus": 200,
+      "capturedAt": "2026-12-03T08:31:48.695270+00:00",
+      "capturedAtEvidence": "Raw capture filesystem modification time; the response Date header was not retained.",
+      "rawBytes": 183551,
+      "rawSha256": "56b5362d7de85e0752bf458e24255de8e2033d805f78d6a397946e962fa7911c"
+    },
+    {
+      "name": "episode-2026-12",
+      "evidenceFile": "live-9.html (task workspace evidence, not retained in the repository)",
+      "requestedUrl": "https://aniworld.to/anime/227/staffel-1/episode-1",
+      "finalUrl": "https://aniworld.to/anime/227/staffel-1/episode-1",
+      "httpStatus": 200,
+      "capturedAt": "2026-12-03T08:31:50.239270+00:00",
+      "capturedAtEvidence": "Raw capture filesystem modification time; the response Date header was not retained.",
+      "rawBytes": 193081,
+      "rawSha256": "056ba019537b3809470c9cf441f55143eb5d7f267a1762452cd0720f2970d115"
+    },
+    {
+      "name": "episode-dub-2026-12",
+      "evidenceFile": "live-10.html (task workspace evidence, not retained in the repository)",
+      "requestedUrl": "https://aniworld.to/anime/magic-knight-rayearth-2026/staffel-1/episode-6",
+      "finalUrl": "https://aniworld.to/anime/magic-knight-rayearth-2026/staffel-1/episode-6",
+      "httpStatus": 200,
+      "capturedAt": "2026-12-03T08:33:20.339275+00:00",
+      "capturedAtEvidence": "Raw capture filesystem modification time; the response Date header was not retained.",
+      "rawBytes": 206810,
+      "rawSha256": "0d2e10882c8c1451826dc3088a30c8e52528642baa60089f4544e7190023af5e"
+    },
+    {
+      "name": "postponement-2026-12",
+      "evidenceFile": "live-5.html (task workspace evidence, not retained in the repository)",
+      "requestedUrl": "https://aniworld.to/support/frage/anime-verschiebungen",
+      "finalUrl": "https://aniworld.to/support/frage/anime-verschiebungen",
+      "httpStatus": 404,
+      "capturedAt": "2026-12-03T08:30:04.025873+00:00",
+      "capturedAtEvidence": "Raw capture filesystem modification time; the response Date header was not retained.",
+      "rawBytes": 2500,
+      "rawSha256": "905268e3e349c60d99ba19ba4cebc47c974237fbbd0a72b738b86334446698ea"
     }
   ],
   "fixtures": [
     {
       "file": "fixtures/recent.html",
-      "sourceCapture": "recent",
-      "sha256": "a67c626c6677cb94739a0f41100cb76710211e15f94b4f76ea9667f7de447753",
-      "shape": "container page with confirmed Neue Episoden h1, then newEpisodeList / rows / row / inner col-md-12; episode link, blue2 episode tag, elementFloatRight date, adjacent flag",
+      "sourceCapture": "recent-2026-12",
+      "sha256": "a9f489f95ece9077212ae7e2a69a0a4be5a1646757db60954e0a01f52ef7013d",
+      "shape": "Neue Episoden h1, table.new-episodes-table with header Datum/Tag/Anime/Staffel/Episode/Sprache; tbody tr[data-kind] rows with dd.mm.yyyy HH:MM date cell, one /anime/{key}/staffel-N/episode-M link, Sxx/Exx badges and span.track-lang-compact[aria-label]; hidden tr.new-episodes-empty filter placeholder",
       "syntheticSeriesKey": "fixture-series",
       "scenarios": [
         "DE_SUB",
         "DE_DUB"
       ],
-      "bytes": 1515
+      "bytes": 3620
     },
     {
       "file": "fixtures/calendar.html",
       "sourceCapture": "calendar",
-      "sha256": "1d4396e882fbbeb3be80cc5b7a1902e39afc714d1e8be7dd86c12489f99c5def",
-      "shape": "calendarList heading and seriesListContainer cards link to series root; source season/episode in small S01E01 label, flag and schedule time. navigationSeason remains null without an explicit route season.",
+      "sha256": "5e9fa86112d4dc0f6b82cbd0552d016801ba45cccf0c3876271f57ce4c239c83",
+      "shape": "Legacy 2026-09-30 calendarList / seriesListContainer card grammar; links normalized to the 2026-12 /anime/{key} route form. The live calendar page no longer serves this markup (schedule rendered client-side from /api/calendar), so the live CALENDAR source fails closed.",
       "syntheticSeriesKey": "fixture-series",
       "scenarios": [
         "DE_SUB",
         "DE_DUB"
       ],
-      "bytes": 1151
+      "bytes": 1137,
+      "routeFormNormalized": true
     },
     {
       "file": "fixtures/series.html",
-      "sourceCapture": "series",
-      "sha256": "1ba85fa458b123bd1bd545cced79ef89b1c85a0da0ff248fb97f49cf542617dd",
-      "shape": "seriesContentBox / SeriesSection / series-title h1 with seasonEpisodesList table and season1 episode row",
+      "sourceCapture": "series-2026-12",
+      "sha256": "2d2db30f723e45aa9ca9521e7d82d838ceb5468fd7509c9e25f792bdbfb9cf90",
+      "shape": "relative canonical /anime/{key}/staffel-1 for a season-less overview request and h1.series-hero__title",
       "syntheticSeriesKey": "fixture-series",
-      "sourceRedirectOrCanonicalRoute": "https://aniworld.to/anime/stream/227",
-      "bytes": 1301
+      "sourceRedirectOrCanonicalRoute": "https://aniworld.to/anime/227 (canonical /anime/227/staffel-1)",
+      "bytes": 492
     },
     {
       "file": "fixtures/episode.html",
-      "sourceCapture": "episode",
-      "sha256": "a3a0bcaf6410d8b37756149814e2ad44cac2ac54faa8045a1a06ca67393e49db",
-      "shape": "series-title h1, hosterSiteTitle data-season/data-episode, hosterSiteVideo changeLanguageBox flags, and li data-lang-key watchEpisode redirect links",
+      "sourceCapture": "episode-2026-12",
+      "sha256": "cf9670b282fad46f591cd53f5cc0c16af36edc018e8cbfcd2c56232f852a85c1",
+      "shape": "relative canonical, h1.episode-title > span.episode-title__context \"Title · Staffel N · Episode M\", div.host-bar with .hb-langs button.hb-lang[data-track-key] and li.hb-host-li[data-track-key][data-hb-link-id] > button.hb-host-item[data-link-id][data-play-url=/r?t=...][data-language-label]",
       "syntheticSeriesKey": "fixture-series",
-      "sourceRedirectOrCanonicalRoute": "https://aniworld.to/anime/stream/227/staffel-1/episode-1",
+      "sourceRedirectOrCanonicalRoute": "https://aniworld.to/anime/227/staffel-1/episode-1",
       "languageKeys": {
-        "3": "DE_SUB",
-        "2": "EN_SUB"
+        "ja+de": "DE_SUB",
+        "ja+en": "EN_SUB (foreign)",
+        "de": "DE_DUB (observed in episode-dub-2026-12, exercised by tests)"
       },
-      "redirectsAreSynthetic": true,
-      "bytes": 1378
+      "bytes": 2273,
+      "linkIdsAndPlayTokensAreSynthetic": true
     },
     {
       "file": "fixtures/postponement.html",
@@ -120,7 +188,7 @@
       "shape": "supportFAQArticle supportFAQHighlight with confirmed Animeverschiebungen heading and br-separated separator/title/episode/sub-dub schedule lines",
       "providerSeriesKey": null,
       "scenarioIsSynthetic": true,
-      "note": "The Fixture Series label and schedule facts are synthetic. No provider series identity or link is supplied, so the fact remains unbound.",
+      "note": "The Fixture Series label and schedule facts are synthetic. No provider series identity or link is supplied, so the fact remains unbound. Legacy grammar: the live page returned HTTP 404 on 2026-12-03 and /support redirects to /login.",
       "bytes": 802,
       "episodePatterns": [
         "S01 E12",
@@ -130,47 +198,47 @@
     },
     {
       "file": "fixtures/unknown-track.html",
-      "sourceCapture": "recent",
-      "sha256": "5c90be4420d362444c5338fcba8f54407f47337a2ba0525a120dde9ed9dc4243",
-      "bytes": 933,
+      "sourceCapture": "recent-2026-12",
+      "sha256": "21ea44985782c136f0fc0c3bff7557277f010ab33a97e3a7db127d62aab1b9e7",
+      "bytes": 2564,
       "fixtureKind": "synthetic_negative_test_input",
       "scenario": "unknown_track",
       "syntheticDerivedFrom": "fixtures/recent.html",
-      "mutation": "Changed the only flag marker to an unrecognized synthetic language label."
+      "mutation": "Changed the only row language label to the unrecognized synthetic label \"Unbekannt · Fixture-Spur\"."
     },
     {
       "file": "fixtures/duplicate-row.html",
-      "sourceCapture": "recent",
-      "sha256": "4ac2c14bbc705ab1f10646a3ad5e774d8e5a0f0f0f34371679b305ec98f00988",
-      "bytes": 1641,
+      "sourceCapture": "recent-2026-12",
+      "sha256": "666bc9931f3f40ef09bd7aafad8e1c532591908abe1f7d73f3a3fb7d4f3df87b",
+      "bytes": 4923,
       "fixtureKind": "synthetic_negative_test_input",
       "scenario": "duplicate_row",
       "syntheticDerivedFrom": "fixtures/recent.html",
-      "mutation": "Repeated one otherwise identical synthetic DE_SUB listing row.",
+      "mutation": "Repeated the synthetic DE_SUB table row.",
       "scenarios": [
         "Duplicate DE_SUB row",
-        "Duplicate DE_DUB row"
+        "DE_DUB row"
       ]
     },
     {
       "file": "fixtures/malformed-date.html",
-      "sourceCapture": "recent",
-      "sha256": "8f9fb48c085ff8a376b5b788d50141e6ecec6fc6a1e7d455814d00f266b6c22a",
-      "bytes": 955,
+      "sourceCapture": "recent-2026-12",
+      "sha256": "3ffc68165114c9abc2eec6f86a8c49f38922c812a38706c892aead0cf2f83532",
+      "bytes": 2561,
       "fixtureKind": "synthetic_negative_test_input",
       "scenario": "malformed_date",
       "syntheticDerivedFrom": "fixtures/recent.html",
-      "mutation": "Changed the recent date to impossible 31.02.2026."
+      "mutation": "Changed the only row date to impossible 31.02.2026."
     },
     {
       "file": "fixtures/truncated.html",
-      "sourceCapture": "recent",
-      "sha256": "16ee48e0492c1257053bbb3c238969c5bb7fa13a8d6624b0b73dfb307ea648ae",
-      "bytes": 482,
+      "sourceCapture": "recent-2026-12",
+      "sha256": "c046d9afa6959357692e1a950fed08bc1d3dcd5430b44c0d033f72023d4e2a2c",
+      "bytes": 1390,
       "fixtureKind": "synthetic_negative_test_input",
       "scenario": "truncated_html",
       "syntheticDerivedFrom": "fixtures/recent.html",
-      "mutation": "Truncated the reconstructed recent document within an open strong element in the first row."
+      "mutation": "Truncated the reconstructed recent document inside the first row's series link text."
     },
     {
       "file": "fixtures/bot.html",
@@ -184,154 +252,236 @@
     },
     {
       "file": "fixtures/missing-episode.html",
-      "sourceCapture": "episode",
-      "sha256": "4e005f0990c9a4f367d974e69311865a0ce13258218e97d4ba9fc7c820024bcf",
-      "bytes": 882,
+      "sourceCapture": "episode-2026-12",
+      "sha256": "58082bfb2e40a4214300ebf437c2f9a9a6789a17e7990007920fa3096846dce7",
+      "bytes": 2167,
       "fixtureKind": "synthetic_negative_test_input",
       "scenario": "missing_episode_metadata",
       "syntheticDerivedFrom": "fixtures/episode.html",
-      "mutation": "Removed the hosterSiteTitle element carrying data-season and data-episode while retaining the episode route, series title, and language rows."
+      "mutation": "Removed the episode-title__context span carrying season and episode while retaining the canonical route, title heading and host bar."
+    }
+  ],
+  "previousValidations": [
+    {
+      "validatedAt": "2026-10-01T05:04:54Z",
+      "method": "Independent public HTTP captures outside CI; raw captures remain task evidence only. Fresh response Date and sidecars retained. Historical capture hashes cannot be rehashed because historical raw bytes are unavailable. Current captures supersede those unverified capture bytes for current structure validation.",
+      "captures": [
+        {
+          "name": "calendar",
+          "requestedUrl": "https://aniworld.to/animekalender",
+          "finalUrl": "https://aniworld.to/animekalender",
+          "httpStatus": 200,
+          "capturedAt": "2026-10-01T05:04:54.275471+00:00",
+          "responseDate": "Thu, 01 Oct 2026 05:04:53 GMT",
+          "rawBytes": 304643,
+          "rawSha256": "9dca6a6db02afaaf1896c65e63395574a46754f58a06b553781d8f64d7b3476d"
+        },
+        {
+          "name": "episode",
+          "requestedUrl": "https://aniworld.to/anime/stream/227/staffel-1/episode-1",
+          "finalUrl": "https://aniworld.to/anime/stream/227/staffel-1/episode-1",
+          "httpStatus": 200,
+          "capturedAt": "2026-10-01T05:04:53.878905+00:00",
+          "responseDate": "Thu, 01 Oct 2026 05:04:53 GMT",
+          "rawBytes": 88180,
+          "rawSha256": "e63b1c54b0be0c0742d34fc2b99ae8c5d26fb8ae33d046788a2da8ca75ff7044"
+        },
+        {
+          "name": "postponement",
+          "requestedUrl": "https://aniworld.to/support/frage/anime-verschiebungen",
+          "finalUrl": "https://aniworld.to/support/frage/anime-verschiebungen",
+          "httpStatus": 200,
+          "capturedAt": "2026-10-01T05:04:53.788729+00:00",
+          "responseDate": "Thu, 01 Oct 2026 05:04:53 GMT",
+          "rawBytes": 35942,
+          "rawSha256": "05c491f2efa1754781b143b056c9ba56e402e1118c157bb30641dab2920c2c8d"
+        },
+        {
+          "name": "recent",
+          "requestedUrl": "https://aniworld.to/neue-episoden",
+          "finalUrl": "https://aniworld.to/neue-episoden",
+          "httpStatus": 200,
+          "capturedAt": "2026-10-01T05:04:54.021276+00:00",
+          "responseDate": "Thu, 01 Oct 2026 05:04:53 GMT",
+          "rawBytes": 204273,
+          "rawSha256": "58d7040eed96ad44543a73ec553cab9ddbc837ead69f05dbe78185807e58fa19"
+        },
+        {
+          "name": "series",
+          "requestedUrl": "https://aniworld.to/anime/stream/227",
+          "finalUrl": "https://aniworld.to/anime/stream/227",
+          "httpStatus": 200,
+          "capturedAt": "2026-10-01T05:04:53.801111+00:00",
+          "responseDate": "Thu, 01 Oct 2026 05:04:53 GMT",
+          "rawBytes": 69628,
+          "rawSha256": "ce42348427772efb57e167eaa25ee4191a09301a2c0f7dc8858eeb6bf2811d9b"
+        }
+      ],
+      "structuralResult": "Calendar calendarList, Recent newEpisodeList, supportFAQArticle/supportFAQHighlight, series-title, canonical routes and episode hosterSiteTitle + changeLanguageBox + data-lang-key markers remain present. Observed episode keys 3=DE_SUB, 2=known English. No live CI access.",
+      "repairs": [
+        "Calendar structural reconstruction corrected from invented episode href to observed series-root href. Source coordinates retained; navigation season left unknown."
+      ],
+      "captureInputMethod": "WASM probes use byte-exact raw UTF-8 bodies, retaining original CRLF and SHA256. Earlier read_text probes normalized CRLF and are superseded for resource measurements.",
+      "captureShapes": {
+        "calendar": {
+          "startTags": 2012,
+          "attributes": 3676,
+          "crlfPairs": 2283,
+          "forecasts": 95
+        },
+        "recent": {
+          "startTags": 1675,
+          "attributes": 2492,
+          "crlfPairs": 2139,
+          "listingHrefs": 150,
+          "episodeHrefs": 143,
+          "coordinateFreeSeriesLinks": 7,
+          "deduplicatedGermanFacts": 88,
+          "deSub": 59,
+          "deDub": 29
+        }
+      },
+      "densityRegression": "Hermetic 95-forecast Calendar and 150-fact Recent vectors now reproduce bytes, tag count, attribute count and CRLF density. No raw provider prose/scripts/assets are included.",
+      "boundedExecution": {
+        "moduleSha256": "949081770da348073be067ff78dd436ac240e30f8cc7d5c981163a5da0a72223",
+        "runtime": "Wasmtime 48.0.3 using unmodified final host build_engine",
+        "bodyEncoding": "Original UTF-8 bytes, CRLF preserved; SHA256 covers raw body",
+        "releaseParseFuelCap": 25000000,
+        "navigationFuelCap": 10000000,
+        "measurements": [
+          {
+            "case": "calendar-release-parse",
+            "inputBytes": 317234,
+            "outputBytes": 62017,
+            "linearMemoryBytes": 17891328,
+            "fuelUsed": 22484055,
+            "fuelCeiling": 25000000
+          },
+          {
+            "case": "direct-release-parse",
+            "inputBytes": 92294,
+            "outputBytes": 738,
+            "linearMemoryBytes": 17891328,
+            "fuelUsed": 5194657,
+            "fuelCeiling": 25000000
+          },
+          {
+            "case": "episode-parse",
+            "inputBytes": 92237,
+            "outputBytes": 395,
+            "linearMemoryBytes": 17891328,
+            "fuelUsed": 5177602,
+            "fuelCeiling": 10000000
+          },
+          {
+            "case": "overview-parse",
+            "inputBytes": 73242,
+            "outputBytes": 376,
+            "linearMemoryBytes": 17891328,
+            "fuelUsed": 4122642,
+            "fuelCeiling": 10000000
+          },
+          {
+            "case": "postponement-release-parse",
+            "inputBytes": 38478,
+            "outputBytes": 9487,
+            "linearMemoryBytes": 17891328,
+            "fuelUsed": 2495121,
+            "fuelCeiling": 25000000
+          },
+          {
+            "case": "recent-release-parse",
+            "inputBytes": 214191,
+            "outputBytes": 57451,
+            "linearMemoryBytes": 17891328,
+            "fuelUsed": 22376314,
+            "fuelCeiling": 25000000
+          }
+        ],
+        "normalWorstCase": "Calendar 95 forecasts, 22484055 / 25000000 fuel, 10.06378% margin",
+        "hermeticWorstCase": "Recent 150 facts with capture attribute/CRLF density, 21530856 / 25000000 fuel, 13.876576% margin",
+        "semanticResult": "Calendar 95 FORECAST; Recent 88 distinct German RELEASE_LISTING facts and PARTIAL for 7 coordinate-free series links; Direct 1 exact DE_SUB availability; 12 unbound postponement corrections remain non-authoritative; overview and episode each 1 exact navigation target."
+      }
     }
   ],
   "currentValidation": {
-    "validatedAt": "2026-10-01T05:04:54Z",
-    "method": "Independent public HTTP captures outside CI; raw captures remain task evidence only. Fresh response Date and sidecars retained. Historical capture hashes cannot be rehashed because historical raw bytes are unavailable. Current captures supersede those unverified capture bytes for current structure validation.",
-    "captures": [
-      {
-        "name": "calendar",
-        "requestedUrl": "https://aniworld.to/animekalender",
-        "finalUrl": "https://aniworld.to/animekalender",
-        "httpStatus": 200,
-        "capturedAt": "2026-10-01T05:04:54.275471+00:00",
-        "responseDate": "Thu, 01 Oct 2026 05:04:53 GMT",
-        "rawBytes": 304643,
-        "rawSha256": "9dca6a6db02afaaf1896c65e63395574a46754f58a06b553781d8f64d7b3476d"
-      },
-      {
-        "name": "episode",
-        "requestedUrl": "https://aniworld.to/anime/stream/227/staffel-1/episode-1",
-        "finalUrl": "https://aniworld.to/anime/stream/227/staffel-1/episode-1",
-        "httpStatus": 200,
-        "capturedAt": "2026-10-01T05:04:53.878905+00:00",
-        "responseDate": "Thu, 01 Oct 2026 05:04:53 GMT",
-        "rawBytes": 88180,
-        "rawSha256": "e63b1c54b0be0c0742d34fc2b99ae8c5d26fb8ae33d046788a2da8ca75ff7044"
-      },
-      {
-        "name": "postponement",
-        "requestedUrl": "https://aniworld.to/support/frage/anime-verschiebungen",
-        "finalUrl": "https://aniworld.to/support/frage/anime-verschiebungen",
-        "httpStatus": 200,
-        "capturedAt": "2026-10-01T05:04:53.788729+00:00",
-        "responseDate": "Thu, 01 Oct 2026 05:04:53 GMT",
-        "rawBytes": 35942,
-        "rawSha256": "05c491f2efa1754781b143b056c9ba56e402e1118c157bb30641dab2920c2c8d"
-      },
-      {
-        "name": "recent",
-        "requestedUrl": "https://aniworld.to/neue-episoden",
-        "finalUrl": "https://aniworld.to/neue-episoden",
-        "httpStatus": 200,
-        "capturedAt": "2026-10-01T05:04:54.021276+00:00",
-        "responseDate": "Thu, 01 Oct 2026 05:04:53 GMT",
-        "rawBytes": 204273,
-        "rawSha256": "58d7040eed96ad44543a73ec553cab9ddbc837ead69f05dbe78185807e58fa19"
-      },
-      {
-        "name": "series",
-        "requestedUrl": "https://aniworld.to/anime/stream/227",
-        "finalUrl": "https://aniworld.to/anime/stream/227",
-        "httpStatus": 200,
-        "capturedAt": "2026-10-01T05:04:53.801111+00:00",
-        "responseDate": "Thu, 01 Oct 2026 05:04:53 GMT",
-        "rawBytes": 69628,
-        "rawSha256": "ce42348427772efb57e167eaa25ee4191a09301a2c0f7dc8858eeb6bf2811d9b"
-      }
-    ],
-    "structuralResult": "Calendar calendarList, Recent newEpisodeList, supportFAQArticle/supportFAQHighlight, series-title, canonical routes and episode hosterSiteTitle + changeLanguageBox + data-lang-key markers remain present. Observed episode keys 3=DE_SUB, 2=known English. No live CI access.",
-    "repairs": [
-      "Calendar structural reconstruction corrected from invented episode href to observed series-root href. Source coordinates retained; navigation season left unknown."
-    ],
-    "captureInputMethod": "WASM probes use byte-exact raw UTF-8 bodies, retaining original CRLF and SHA256. Earlier read_text probes normalized CRLF and are superseded for resource measurements.",
-    "captureShapes": {
-      "calendar": {
-        "startTags": 2012,
-        "attributes": 3676,
-        "crlfPairs": 2283,
-        "forecasts": 95
-      },
-      "recent": {
-        "startTags": 1675,
-        "attributes": 2492,
-        "crlfPairs": 2139,
-        "listingHrefs": 150,
-        "episodeHrefs": 143,
-        "coordinateFreeSeriesLinks": 7,
-        "deduplicatedGermanFacts": 88,
-        "deSub": 59,
-        "deDub": 29
-      }
-    },
-    "densityRegression": "Hermetic 95-forecast Calendar and 150-fact Recent vectors now reproduce bytes, tag count, attribute count and CRLF density. No raw provider prose/scripts/assets are included.",
+    "validatedAt": "2026-12-03T08:33:20Z",
+    "method": "Public HTTPS captures through the session proxy with TLS verification; raw captures remain task evidence only and are listed under rawCaptures with the -2026-12 suffix.",
+    "structuralResult": "Site redesign. /anime/stream/{key} routes are retired (they redirect to /anime/{key}); canonical links are relative. Recent: newEpisodeList/col-md-12/strong/blue2/elementFloatRight/img.flag replaced by table.new-episodes-table rows with data-kind and track-lang-compact aria-label. Series: series-title replaced by h1.series-hero__title. Episode: hosterSiteTitle data-season/data-episode, hosterSiteVideo, changeLanguageBox img[data-lang-key] and a.watchEpisode[href=/redirect/N] replaced by span.episode-title__context, div.host-bar, button.hb-lang[data-track-key] and li.hb-host-li > button.hb-host-item[data-play-url=/r?t=...]. Calendar: page renders client-side from /api/calendar (JSON), no schedule markup in HTML; h1 is Anime-Kalender. Postponement: HTTP 404. The #wrapper close omission is gone.",
+    "semanticResult": "Adapted parser on live captures: Recent 94 distinct German RELEASE_LISTING facts (69 DE_SUB, 25 DE_DUB) with outcome SUCCESS and no skipped row; 4 of them are films, listed as season 0 (/staffel-0/episode-N, S00/E0N badges) and read as FILM without a source season, like the films of the calendar. Direct DE_SUB (227 S1E1) and DE_DUB (magic-knight-rayearth-2026 S1E6) exact; overview and episode navigation targets exact. Calendar and Postponement fail closed (FAILURE).",
     "boundedExecution": {
-      "moduleSha256": "949081770da348073be067ff78dd436ac240e30f8cc7d5c981163a5da0a72223",
-      "runtime": "Wasmtime 48.0.3 using unmodified final host build_engine",
-      "bodyEncoding": "Original UTF-8 bytes, CRLF preserved; SHA256 covers raw body",
+      "status": "BLOCKING for the live Recent source and live episode navigation: both exceed the host fuel ceilings (see measurements). Direct availability and overview navigation fit.",
+      "runtime": "Wasmtime 48.0.3 via compatibility/native/src/main.rs with a scratch build_engine approximation (consume_fuel, epoch interruption, no SIMD/bulk-memory/multi-value); the real host engine source was not available. Calibration: HEAD module + HEAD vector recent-150-rows-capture-attribute-density measured 21527142 vs recorded 21530856 (0.02% difference).",
+      "moduleSha256": "d6d65062ec1da1a294c0d1d98cdb141e2356462b58fc3c021112c8cefb01632c",
       "releaseParseFuelCap": 25000000,
       "navigationFuelCap": 10000000,
       "measurements": [
         {
-          "case": "calendar-release-parse",
-          "inputBytes": 317234,
-          "outputBytes": 62017,
-          "linearMemoryBytes": 17891328,
-          "fuelUsed": 22484055,
+          "case": "live-recent-release-parse",
+          "inputBytes": 453183,
+          "fuelUsed": 38393501,
+          "fuelCeiling": 25000000,
+          "result": "EXCEEDS (153.6%) - traps with the host ceiling",
+          "phases": {
+            "wireDecoded": 11298649,
+            "htmlParsed": 28326986,
+            "factsParsed": 36585604
+          }
+        },
+        {
+          "case": "live-episode-parse",
+          "inputBytes": 215534,
+          "fuelUsed": 11343224,
+          "fuelCeiling": 10000000,
+          "result": "EXCEEDS (113.4%) - traps with the host ceiling"
+        },
+        {
+          "case": "live-overview-parse",
+          "inputBytes": 191463,
+          "fuelUsed": 9568252,
+          "fuelCeiling": 10000000,
+          "result": "fits (95.7%)"
+        },
+        {
+          "case": "live-direct-sub-release-parse",
+          "inputBytes": 201405,
+          "fuelUsed": 10673704,
           "fuelCeiling": 25000000
         },
         {
-          "case": "direct-release-parse",
-          "inputBytes": 92294,
-          "outputBytes": 738,
-          "linearMemoryBytes": 17891328,
-          "fuelUsed": 5194657,
+          "case": "live-direct-dub-release-parse",
+          "inputBytes": 215591,
+          "fuelUsed": 11351774,
           "fuelCeiling": 25000000
         },
         {
-          "case": "episode-parse",
-          "inputBytes": 92237,
-          "outputBytes": 395,
-          "linearMemoryBytes": 17891328,
-          "fuelUsed": 5177602,
+          "case": "recent-90-rows-capture-attribute-density-release-parse (hermetic)",
+          "fuelUsed": 19480717,
+          "fuelCeiling": 25000000
+        },
+        {
+          "case": "recent-90-rows-large-dom-release-parse (hermetic)",
+          "fuelUsed": 17690000,
+          "fuelCeiling": 25000000
+        },
+        {
+          "case": "calendar-95-rows-capture-attribute-density-release-parse (hermetic, legacy calendar)",
+          "fuelUsed": 18871133,
+          "fuelCeiling": 25000000
+        },
+        {
+          "case": "overview-current-density-parse (hermetic)",
+          "fuelUsed": 7741890,
           "fuelCeiling": 10000000
         },
         {
-          "case": "overview-parse",
-          "inputBytes": 73242,
-          "outputBytes": 376,
-          "linearMemoryBytes": 17891328,
-          "fuelUsed": 4122642,
+          "case": "episode-current-density-parse (hermetic)",
+          "fuelUsed": 8757229,
           "fuelCeiling": 10000000
-        },
-        {
-          "case": "postponement-release-parse",
-          "inputBytes": 38478,
-          "outputBytes": 9487,
-          "linearMemoryBytes": 17891328,
-          "fuelUsed": 2495121,
-          "fuelCeiling": 25000000
-        },
-        {
-          "case": "recent-release-parse",
-          "inputBytes": 214191,
-          "outputBytes": 57451,
-          "linearMemoryBytes": 17891328,
-          "fuelUsed": 22376314,
-          "fuelCeiling": 25000000
         }
       ],
-      "normalWorstCase": "Calendar 95 forecasts, 22484055 / 25000000 fuel, 10.06378% margin",
-      "hermeticWorstCase": "Recent 150 facts with capture attribute/CRLF density, 21530856 / 25000000 fuel, 13.876576% margin",
-      "semanticResult": "Calendar 95 FORECAST; Recent 88 distinct German RELEASE_LISTING facts and PARTIAL for 7 coordinate-free series links; Direct 1 exact DE_SUB availability; 12 unbound postponement corrections remain non-authoritative; overview and episode each 1 exact navigation target."
+      "hermeticVectors": "The recent density vectors use 90 rows with bytes/tags/attributes scaled to 90/155 of the 2026-12 capture (the largest page the 25M release-parse ceiling handles); they stay green and guard regressions. The live page itself (155 rows, 432834 bytes) needs about 38.4M. The hermetic navigation vectors understate the live episode cost (8.76M vs 11.34M) because synthetic padding cannot reproduce the live text/attribute mix without copying provider markup.",
+      "costModel": "Live recent release parse: 11.3M wire decode (29%), 17.0M HTML parse (3840 start tags, ~4.4K fuel per tag), 8.3M facts (155 rows), 1.7M wire encode. A 35% cut would be needed to fit 25M; the wire decode cost is host-side SDK work and the rest is per-tag allocation, so this is a host budget decision rather than a selector change. Inline SVG is about 8% of start tags and is not a sufficient lever."
     }
   }
 }

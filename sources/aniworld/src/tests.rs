@@ -7,6 +7,8 @@ const CALENDAR:&str=include_str!("../fixtures/calendar.html");
 const EPISODE:&str=include_str!("../fixtures/episode.html");
 const SERIES:&str=include_str!("../fixtures/series.html");
 const POSTPONEMENT:&str=include_str!("../fixtures/postponement.html");
+const CALENDAR_API:&str=include_str!("../fixtures/calendar-api.json");
+const POSTPONEMENT_FAQ:&str=include_str!("../fixtures/postponement-faq.html");
 fn context(roles:Vec<SourceRole>)->ExtensionContextV1{ExtensionContextV1{extension_id:"de.aniworld".into(),provider_id:"aniworld".into(),source_roles:roles,observed_at:"2026-09-30T12:00:00Z".into(),targets:vec![]}}
 fn response(role:SourceRole,body:&str)->ResponseEnvelope{
     let(id,url)=match role{SourceRole::RECENT=>("recent",route::RECENT),SourceRole::CALENDAR=>("calendar",route::CALENDAR),SourceRole::POSTPONEMENT=>("postponement",route::POSTPONEMENT),SourceRole::DIRECT=>("direct-0","https://aniworld.to/anime/fixture-series/staffel-1/episode-1")};
@@ -268,5 +270,56 @@ fn split_episode()->String{EPISODE.replace("staffel-1/episode-1","staffel-2/epis
     assert!(RECENT.contains("<tr class=\"new-episodes-empty\" hidden>"));
     for body in [RECENT.replace("<tr class=\"new-episodes-empty\" hidden>","<tr class=\"new-episodes-empty\">"),RECENT.replace("<tr class=\"new-episodes-empty\" hidden>","<tr hidden>"),RECENT.replace("Keine Episoden für diesen Filter.","<a href=\"/anime/fixture-series/staffel-1/episode-1\">Fixture Series</a>")]{
         let o=listing(SourceRole::RECENT,&body);assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::PARTIAL);assert_eq!(o.observations.len(),2);
+    }
+}
+
+#[test]fn the_calendar_api_gives_german_rows_as_exact_forecasts(){
+    let o=listing(SourceRole::CALENDAR,CALENDAR_API);
+    assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::SUCCESS);
+    assert_eq!(o.observations.len(),3,"ja+en is skipped, ja+de and de are read, the film too");
+    let sub=o.observations.iter().find(|o|o.track==ObservationTrack::DE_SUB&&o.installment.kind==ObservationInstallmentKind::EPISODE).unwrap();
+    assert_eq!((sub.source_date_text.as_deref(),sub.source_time_text.as_deref(),sub.approximate),(Some("30.09.2026"),Some("18:10"),false));
+    assert_eq!((sub.provider_series_key.as_deref(),sub.source_season,sub.navigation_season,sub.installment.number.as_deref()),(Some("fixture-series"),Some(1),Some(1),Some("1")));
+    assert_eq!(sub.claim_kind,ObservationClaimKind::FORECAST);
+    let dub=o.observations.iter().find(|o|o.track==ObservationTrack::DE_DUB).unwrap();
+    assert_eq!(dub.source_time_text.as_deref(),Some("20:40"));
+    let film=o.observations.iter().find(|o|o.installment.kind==ObservationInstallmentKind::FILM).unwrap();
+    assert_eq!((film.source_season,film.navigation_season,film.installment.number.as_deref(),film.source_date_text.as_deref()),(None,None,Some("2"),Some("02.10.2026")));
+}
+#[test]fn a_calendar_api_row_that_contradicts_its_link_is_skipped_and_named(){
+    let body=CALENDAR_API.replacen("\\/staffel-1\\/episode-1","\\/staffel-2\\/episode-1",1);
+    let o=listing(SourceRole::CALENDAR,&body);
+    assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::PARTIAL);
+    assert_eq!(o.observations.len(),2);
+    assert!(o.response_reports[0].diagnostics[0].message.contains("fixture-series"));
+}
+#[test]fn a_calendar_api_row_whose_track_key_disagrees_with_its_languages_is_skipped(){
+    let body=CALENDAR_API.replacen("\"subtitle_lang\":\"de\"","\"subtitle_lang\":\"en\"",1);
+    let o=listing(SourceRole::CALENDAR,&body);
+    assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::PARTIAL);
+    assert!(o.observations.iter().all(|o|!(o.track==ObservationTrack::DE_SUB&&o.installment.kind==ObservationInstallmentKind::EPISODE)));
+}
+#[test]fn a_calendar_api_answer_that_is_not_the_schedule_fails_closed(){
+    for body in ["{}","{\"2026-09-30\":{}}","{\"30.09.2026\":[]}","{\"2026-02-30\":[]}","{\"2026-09-30\":[1.5]}"]{
+        let o=listing(SourceRole::CALENDAR,body);
+        assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::FAILURE,"{body}");assert!(o.observations.is_empty());
+    }
+}
+#[test]fn the_postponement_thread_is_read_without_bullets_and_only_from_its_first_post(){
+    let mut r=response(SourceRole::POSTPONEMENT,POSTPONEMENT_FAQ);r.final_url=Some("https://aniworld.to/faqs/15422-animeverschiebungen-3009-0045".into());
+    let o:ParseOutputV1=decode(&parse(&parse_input(context(vec![SourceRole::POSTPONEMENT]),vec![r])),1024*1024).unwrap();
+    assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::SUCCESS);
+    let mut seen:Vec<_>=o.observations.iter().map(|o|(o.raw_title.clone(),o.source_season,o.installment.number.clone(),o.track.clone(),o.schedule_marker.clone())).collect();seen.sort_by(|a,b|a.0.cmp(&b.0).then(a.2.cmp(&b.2)));
+    assert_eq!(seen.len(),4,"{seen:?}");
+    assert!(seen.contains(&("Fixture Series".into(),Some(1),Some("12".into()),ObservationTrack::DE_SUB,ObservationScheduleMarker::POSTPONED)));
+    assert!(seen.contains(&("Fixture Series".into(),Some(1),Some("12".into()),ObservationTrack::DE_DUB,ObservationScheduleMarker::POSTPONED)));
+    assert!(seen.contains(&("S2 Fixture Show".into(),Some(2),Some("3".into()),ObservationTrack::DE_SUB,ObservationScheduleMarker::RESCHEDULED)));
+    assert!(!seen.iter().any(|s|s.2.as_deref()==Some("99")),"a reply is not the notice");
+}
+#[test]fn the_postponement_answer_must_come_from_the_thread_it_was_asked_for(){
+    for url in ["https://aniworld.to/faqs/15423-animeverschiebungen","https://aniworld.to/faqs/15422-X","https://aniworld.to/faqs/15422/../1","https://aniworld.to/faqs/15422-"]{
+        let mut r=response(SourceRole::POSTPONEMENT,POSTPONEMENT_FAQ);r.final_url=Some(url.into());
+        let o:ParseOutputV1=decode(&parse(&parse_input(context(vec![SourceRole::POSTPONEMENT]),vec![r])),1024*1024).unwrap();
+        assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::FAILURE,"{url}");
     }
 }

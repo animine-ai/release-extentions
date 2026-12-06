@@ -2,6 +2,11 @@ use alloc::{collections::BTreeMap,string::{String,ToString},vec,vec::Vec};
 use arex_sdk::{ExtensionResponseStatus,ObservationTrack};
 use crate::{html::{find_byte,Document,Node},route,Result};
 pub fn hash(value:Option<&str>)->bool{value.is_some_and(|s|s.len()==64&&s.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)))}
+/// A JSON answer under the same provenance rules as a page: OK, 2xx, the exact URL asked for, a hash and a body.
+pub fn json_body<'a>(status:&ExtensionResponseStatus,http:Option<i32>,url:Option<&str>,body:Option<&'a str>,hash_value:Option<&str>,expected:&str)->Result<&'a str>{
+    if *status!=ExtensionResponseStatus::OK||!http.is_some_and(|s|(200..300).contains(&s))||url!=Some(expected)||!hash(hash_value){return Err(());}
+    let body=body.ok_or(())?;if body.trim().is_empty(){return Err(());}Ok(body)
+}
 pub fn page<'a>(status:&ExtensionResponseStatus,http:Option<i32>,url:Option<&str>,body:Option<&'a str>,hash_value:Option<&str>,expected:&str)->Result<Document<'a>>{
     if *status!=ExtensionResponseStatus::OK||!http.is_some_and(|s|(200..300).contains(&s))||url!=Some(expected)||!hash(hash_value){return Err(());}
     let body=body.ok_or(())?;if body.trim().is_empty(){return Err(());}Document::parse(body)

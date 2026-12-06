@@ -188,17 +188,97 @@ fn direct(c:&ExtensionContextV1,r:&ResponseEnvelope,d:&Document,p:&RequestSpec)-
     let(title,available)=page::episode(d,&p.url,navigation_season,number)?;if !available.contains(&t.track){return Ok(vec![]);}
     Ok(vec![observation(c,r,Some(t.provider_series_key.clone()),title,Some(source_season),Some(navigation_season),Some(number.into()),t.track.clone())])
 }
+/// A notice's coordinate line: `• S01 E07` before December 2026, now `S01 E07` without the bullet. A bulleted line is
+/// always one (and fails the row when it cannot be read); a bare line only when it starts like `S01` followed by `E07`,
+/// a track note or nothing, so a title such as "SPY×FAMILY" or "S.A.O." is never taken for one.
+fn coordinate_line(line:&str)->bool{
+    if line.starts_with('•'){return true;}
+    let mut words=line.split_whitespace();
+    let Some(s)=words.next()else{return false;};
+    if s.strip_prefix('S').and_then(|n|route::integer(n,9999)).is_none(){return false;}
+    match words.next(){None=>true,Some(e)=>e.strip_prefix('E').and_then(|n|route::integer(n,9999)).is_some()||e.starts_with('(')||e.starts_with('[')}
+}
+/// The schedule of `/api/calendar`: an object of `YYYY-MM-DD` days, each an array of rows naming title, time, season,
+/// episode, link and language track. Every German row (`ja+de` sub, `de` dub) is a forecast for its date and time; the
+/// row's `released` flag is the provider's own and stays out of the forecast (Recent and the episode page confirm).
+fn calendar_api(c:&ExtensionContextV1,r:&ResponseEnvelope,body:&str)->Result<(Vec<ProviderObservationV1>,bool,Vec<String>)>{
+    let wire::Value::Object(days)=wire::parse(body.as_bytes()).map_err(|_|())? else{return Err(());};
+    if days.is_empty(){return Err(());}
+    let mut out=vec![];let mut hashes=vec![];let mut partial=false;let mut skipped:Vec<String>=vec![];let mut rows=0usize;
+    for(day,entries)in days{
+        let wire::Value::Array(entries)=entries else{return Err(());};
+        let Some(date)=api_date(&day)else{return Err(());};
+        for entry in entries{
+            rows+=1;if rows>2048{return Err(());}
+            let url=field_text(&entry,"url");
+            let parsed=(||->Result<Option<Vec<ProviderObservationV1>>>{
+                let track_key=entry_track(&entry).ok_or(())?;
+                let track=match track_key.as_str(){"de"=>ObservationTrack::DE_DUB,k if k.ends_with("+de")=>ObservationTrack::DE_SUB,_=>return Ok(None)};
+                if field_text(&entry,"date").as_deref()!=Some(day.as_ref()){return Err(());}
+                let time=route::time(&field_text(&entry,"time").ok_or(())?).ok_or(())?;
+                let title=field_text(&entry,"title").ok_or(())?;if title.is_empty()||title.len()>1024{return Err(());}
+                let season=field_int(&entry,"season").ok_or(())?;let number=field_int(&entry,"episode").ok_or(())?;
+                if !(0..=9999).contains(&season)||!(1..=9999).contains(&number){return Err(());}
+                let number=number.to_string();
+                let url=url.clone().ok_or(())?;let film=season==0;
+                // A film before its release links its series (`/anime/{key}` or `/anime/{key}/staffel-0`), after it the film itself.
+                let route=if film{route::film(&url).map(|(key,n)|route::Route{key,season:None,episode:Some(n)})
+                    .or_else(||route::season_zero(&url).map(|key|route::Route{key,season:None,episode:None}))
+                    .or_else(||route::parse(&url).filter(|r|r.season.is_none()&&r.episode.is_none()))}
+                    else{route::parse(&url)}.ok_or(())?;
+                // A link names the series, its season page before release and the episode page after: each part it names must agree.
+                if !film&&route.season.is_some_and(|s|s!=season){return Err(());}
+                if route.episode.as_ref().is_some_and(|e|*e!=number){return Err(());}
+                let mut o=observation(c,r,Some(route.key.clone()),title,if film{None}else{Some(season)},if film{None}else{route.season},Some(number),track);
+                if film{o.installment.kind=ObservationInstallmentKind::FILM;}
+                o.source_date_text=Some(date.clone());o.source_time_text=Some(time);o.approximate=false;
+                Ok(Some(vec![o]))
+            })();
+            match parsed{
+                Ok(Some(facts))=>for o in facts{push_unique(&mut out,&mut hashes,o)?;},
+                Ok(None)=>{},
+                Err(())=>{partial=true;let shown=url.unwrap_or_else(||day.to_string());if skipped.len()<8&&!skipped.iter().any(|v|*v==shown){skipped.push(shown);}}
+            }
+        }
+    }
+    Ok((out,partial,skipped))
+}
+fn field<'a>(v:&'a wire::Value,name:&str)->Option<&'a wire::Value>{
+    let wire::Value::Object(fields)=v else{return None;};fields.iter().find(|(n,_)|n.as_ref()==name).map(|(_,v)|v)
+}
+fn field_text(v:&wire::Value,name:&str)->Option<String>{if let Some(wire::Value::Text(s))=field(v,name){Some(s.clone())}else{None}}
+fn field_int(v:&wire::Value,name:&str)->Option<i32>{if let Some(wire::Value::Int(n))=field(v,name){Some(*n)}else{None}}
+/// The row's track key, which must agree with its audio and subtitle languages: `de` is German audio, `xx+de` German subtitles.
+fn entry_track(v:&wire::Value)->Option<String>{
+    let key=field(v,"track").and_then(|t|field_text(t,"key"))?;
+    let audio=field_text(v,"audio_lang");let subtitle=field_text(v,"subtitle_lang");
+    if key=="de"&&audio.as_deref()!=Some("de"){return None;}
+    if key.ends_with("+de")&&subtitle.as_deref()!=Some("de"){return None;}
+    Some(key)
+}
+/// `2026-12-06` to the `06.12.2026` the host reads, validated as a real calendar date.
+fn api_date(day:&str)->Option<String>{
+    let b=day.as_bytes();if b.len()!=10||b[4]!=b'-'||b[7]!=b'-'{return None;}
+    route::date(&route::join(&[&day[8..10],".",&day[5..7],".",&day[0..4]]))
+}
 fn postponed(c:&ExtensionContextV1,r:&ResponseEnvelope,d:&Document)->Result<(Vec<ProviderObservationV1>,bool,Vec<String>)>{
-    let article=d.unique(1..d.nodes.len(),|n|n.class("supportFAQArticle")&&n.class("supportFAQHighlight"))?;
-    let h=d.unique(d.descendants(article),|n|n.tag=="h1")?;if !d.text(h,256)?.starts_with("Animeverschiebungen"){return Err(());}
-    let p=d.unique(d.descendants(article),|n|n.tag=="p")?;let text=d.raw_text(p,32768)?;let mut out=vec![];let mut hashes=vec![];let mut partial=false;
+    // Two shapes: the support article of before, and since December 2026 a pinned FAQ thread whose first post is
+    // `article.faq-question.faq-highlighted > div.small`, with its title in the page's only h1.
+    let text=if let Ok(article)=d.unique(1..d.nodes.len(),|n|n.class("supportFAQArticle")&&n.class("supportFAQHighlight")){
+        let h=d.unique(d.descendants(article),|n|n.tag=="h1")?;if !d.text(h,256)?.starts_with("Animeverschiebungen"){return Err(());}
+        let p=d.unique(d.descendants(article),|n|n.tag=="p")?;d.raw_text(p,32768)?
+    }else{
+        let h=d.unique(1..d.nodes.len(),|n|n.tag=="h1")?;if !d.text(h,256)?.starts_with("Animeverschiebungen"){return Err(());}
+        let article=d.unique(1..d.nodes.len(),|n|n.tag=="article"&&n.class("faq-question")&&n.class("faq-highlighted"))?;
+        let body=d.unique(d.descendants(article),|n|n.tag=="div"&&n.class("small"))?;d.raw_text(body,32768)?
+    };let mut out=vec![];let mut hashes=vec![];let mut partial=false;
     for block in text.split("----------------------------------------------------------------------"){
         let lines:Vec<_>=block.lines().map(str::trim).filter(|s|!s.is_empty()).collect();if lines.is_empty(){continue;}
         let raw_title=lines[0].trim_start_matches(['⚠','\u{fe0f}','🚨','ℹ',' ']).trim();
         let Ok(title_tracks)=notice_tracks(raw_title)else{partial=true;continue;};
         let title=notice_title(raw_title);if title.is_empty()||title.len()>1024{continue;}
         for(i,line)in lines.iter().enumerate(){
-            if !line.starts_with('•'){continue;}let coordinate=line.trim_start_matches('•').trim();let mut words=coordinate.split_whitespace();
+            if !coordinate_line(line){continue;}let coordinate=line.trim_start_matches('•').trim();let mut words=coordinate.split_whitespace();
             // The explanatory example is not a rejected source fact or a missing release.
             if coordinate=="Staffel Folge"{continue;}
             let s=words.next().unwrap_or("");let e=words.next().unwrap_or("");
@@ -210,7 +290,7 @@ fn postponed(c:&ExtensionContextV1,r:&ResponseEnvelope,d:&Document)->Result<(Vec
             let line_tracks=if line_tracks.is_empty(){title_tracks.clone()}else{
                 if !title_tracks.is_empty()&&line_tracks.iter().any(|t|!title_tracks.contains(t)){partial=true;continue;}line_tracks};
             let mut seen=false;
-            for date_line in lines.iter().skip(i+1).take_while(|s|!s.starts_with('•')){
+            for date_line in lines.iter().skip(i+1).take_while(|s|!coordinate_line(s)){
                 let down=date_line.contains('▼');let up=date_line.contains('▲');
                 if down&&up{partial=true;continue;}
                 let marker=if down{ObservationScheduleMarker::POSTPONED}else if up{ObservationScheduleMarker::RESCHEDULED}else{continue;};seen=true;
@@ -223,7 +303,7 @@ fn postponed(c:&ExtensionContextV1,r:&ResponseEnvelope,d:&Document)->Result<(Vec
                     if number.is_none(){
                         o.diagnostics.push(diagnostic("SEASON_WIDE_NOTICE_NO_EPISODE"));
                         let raw=o.source_raw_text.as_mut().ok_or(())?;
-                        for explanation in lines.iter().skip(i+1).take_while(|s|!s.starts_with('•')){
+                        for explanation in lines.iter().skip(i+1).take_while(|s|!coordinate_line(s)){
                             if !explanation.contains('▼')&&!explanation.contains('▲'){raw.push(' ');raw.push_str(explanation);}
                         }
                     }
@@ -242,7 +322,15 @@ pub fn parse(bytes:&[u8])->Vec<u8>{
     for r in &input.responses{
         let result=(||->Result<(Vec<ProviderObservationV1>,bool,Vec<String>)>{
             let p=plan.iter().find(|p|p.request_id==r.request_id&&p.source_role==r.source_role).ok_or(())?;
-            let d=page::page(&r.status,r.http_status,r.final_url.as_deref(),r.body_utf8.as_deref(),r.source_hash.as_deref(),&p.url)?;
+            // The calendar answers JSON from its API since the December 2026 redesign; the HTML grammar stays for old captures.
+            if r.source_role==SourceRole::CALENDAR&&r.body_utf8.as_deref().is_some_and(|b|b.trim_start().starts_with('{')){
+                let body=page::json_body(&r.status,r.http_status,r.final_url.as_deref(),r.body_utf8.as_deref(),r.source_hash.as_deref(),&p.url)?;
+                let _=abi::diagnostic_text("de.aniworld JSON parsed");
+                let facts=calendar_api(&input.context,r,body);let _=abi::diagnostic_text("de.aniworld facts parsed");return facts;
+            }
+            // The postponement thread is asked for by its id and redirects to a slug that names its last update.
+            let expected=if r.source_role==SourceRole::POSTPONEMENT{route::postponement_final(r.final_url.as_deref()).ok_or(())?}else{p.url.clone()};
+            let d=page::page(&r.status,r.http_status,r.final_url.as_deref(),r.body_utf8.as_deref(),r.source_hash.as_deref(),&expected)?;
             let _=abi::diagnostic_text("de.aniworld HTML parsed");
             let facts=match r.source_role{SourceRole::CALENDAR=>calendar(&input.context,r,&d),SourceRole::RECENT=>recent(&input.context,r,&d),SourceRole::POSTPONEMENT=>postponed(&input.context,r,&d),SourceRole::DIRECT=>Ok((direct(&input.context,r,&d,p)?,false,vec![]))};
             let _=abi::diagnostic_text("de.aniworld facts parsed");facts

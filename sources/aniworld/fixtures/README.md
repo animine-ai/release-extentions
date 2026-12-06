@@ -12,10 +12,15 @@ Series routes moved from `/anime/stream/{key}/staffel-N/episode-M` to `/anime/{k
 - `series.html`: canonical `/anime/fixture-series/staffel-1` (a season-less overview is served with its first season as canonical) and `h1.series-hero__title`.
 - `episode.html`: `h1.episode-title > span.episode-title__context` carrying `Title · Staffel N · Episode M`, and `div.host-bar` with `.hb-langs button.hb-lang[data-track-key]` plus `li.hb-host-li[data-track-key][data-hb-link-id] > button.hb-host-item[data-link-id][data-play-url][data-language-label]`. Track keys are `ja+de` (German subtitles) and `ja+en` (English subtitles); `de` (German audio) is exercised by tests.
 
+## Calendar and postponements since 1.0.5 (observed 2026-12-06)
+
+- `calendar-api.json`: the shape of `/api/calendar?v=1`, which the calendar page renders client-side since the redesign: an object of `YYYY-MM-DD` days, each an array of rows with `date`, `time`, `title`, `season`, `episode`, `url`, `audio_lang`, `subtitle_lang` and `track.key` (`ja+de` German subtitles, `de` German audio, `ja+en` skipped). The link names the season page before a release and the episode page after it; films are season 0 and link `/anime/{key}`, `/staffel-0` or `/staffel-0/episode-N`. Two synthetic series, one released and one not, plus a film.
+- `postponement-faq.html`: the pinned FAQ thread `/faqs/15422`, which redirects to a slug naming its last edit (`/faqs/15422-animeverschiebungen-0612-1415`). Title in the page's only h1, notice in `article.faq-question.faq-highlighted > div.small`; coordinate lines lost their bullet (`S01 E07`) and dates carry the year. A reply article with a coordinate shows that only the first post is read.
+
 ## Retained legacy grammar
 
-- `calendar.html` keeps the 2026-09-30 `calendarList` card grammar; only its links follow the new route form. The live calendar page no longer carries this markup (its schedule is rendered client-side from `/api/calendar`), so the live CALENDAR source fails closed until it is migrated.
-- `postponement.html` keeps the 2026-09-30 `supportFAQArticle supportFAQHighlight` grammar. The live page returned HTTP 404 on 2026-12-03, so the live POSTPONEMENT source fails closed.
+- `calendar.html` keeps the 2026-09-30 `calendarList` card grammar; only its links follow the new route form. A calendar answer that is not JSON is still read with it.
+- `postponement.html` keeps the 2026-09-30 `supportFAQArticle supportFAQHighlight` grammar with bulleted coordinates, still accepted.
 
 ## Negative fixtures
 

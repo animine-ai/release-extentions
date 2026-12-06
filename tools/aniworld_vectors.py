@@ -9,7 +9,7 @@ FIX=ROOT/'sources/aniworld/fixtures'
 ORIGIN='https://aniworld.to'
 NOW='2026-09-30T12:00:00Z'
 roles=['CALENDAR','RECENT','POSTPONEMENT','DIRECT']
-urls={'CALENDAR':ORIGIN+'/animekalender','RECENT':ORIGIN+'/neue-episoden','POSTPONEMENT':ORIGIN+'/support/frage/anime-verschiebungen','DIRECT':ORIGIN+'/anime/fixture-series/staffel-1/episode-1'}
+urls={'CALENDAR':ORIGIN+'/api/calendar?v=1','RECENT':ORIGIN+'/neue-episoden','POSTPONEMENT':ORIGIN+'/faqs/15422','DIRECT':ORIGIN+'/anime/fixture-series/staffel-1/episode-1'}
 ids={'CALENDAR':'calendar','RECENT':'recent','POSTPONEMENT':'postponement','DIRECT':'direct-0'}
 target={'targetToken':'t1','providerSeriesKey':'fixture-series','providerUrl':None,'sourceSeason':1,'navigationSeason':1,'installment':{'kind':'EPISODE','number':'1'},'track':'DE_SUB'}
 context={'extensionId':'de.aniworld','providerId':'aniworld','sourceRoles':roles,'observedAt':NOW,'targets':[target]}

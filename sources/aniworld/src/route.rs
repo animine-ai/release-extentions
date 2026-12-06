@@ -1,9 +1,18 @@
 use alloc::{borrow::Cow,string::{String,ToString}};
 pub fn join(parts:&[&str])->String{let mut out=String::new();for part in parts{out.push_str(part);}out}
 pub const ORIGIN:&str="https://aniworld.to";
-pub const CALENDAR:&str="https://aniworld.to/animekalender";
+pub const CALENDAR:&str="https://aniworld.to/api/calendar?v=1";
 pub const RECENT:&str="https://aniworld.to/neue-episoden";
-pub const POSTPONEMENT:&str="https://aniworld.to/support/frage/anime-verschiebungen";
+/// The pinned postponement thread, asked for by its id: AniWorld redirects it to a slug naming the last update
+/// (`/faqs/15422-animeverschiebungen-0612-1415`), which changes with every edit.
+pub const POSTPONEMENT:&str="https://aniworld.to/faqs/15422";
+/// The final URL of a postponement answer: the thread itself or its current slug, nothing else.
+pub fn postponement_final(value:Option<&str>)->Option<String>{
+    let value=value?;if value==POSTPONEMENT{return Some(value.into());}
+    let slug=value.strip_prefix(POSTPONEMENT)?.strip_prefix('-')?;
+    if slug.is_empty()||slug.len()>128||!slug.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||b==b'-'){return None;}
+    Some(value.into())
+}
 #[derive(Clone,Debug,PartialEq,Eq)]
 pub struct Route { pub key:String,pub season:Option<i32>,pub episode:Option<String> }
 pub fn key(value:&str)->bool { !value.is_empty() && value.len()<=128 && value.bytes().all(|b|b.is_ascii_lowercase()||b.is_ascii_digit()||b==b'-') && !value.starts_with('-') && !value.ends_with('-') && !value.contains("--") }
@@ -69,6 +78,11 @@ pub fn zero_label(value:&str)->Option<String>{
     // Exactly the spelling the site uses; "S0" or "S000" would be a different label.
     if season!="00"{return None;}
     Some(integer(number,9999)?.to_string())
+}
+/// `/anime/{key}/staffel-0`: the films and specials page of a series, which names no film.
+pub fn season_zero(value:&str)->Option<String>{
+    let mut parts=path(value)?.strip_prefix("/anime/")?.split('/');
+    let key=parts.next()?;if !self::key(key)||parts.next()?!="staffel-0"||parts.next().is_some(){return None;}Some(key.into())
 }
 pub fn film_label(value:&str)->Option<String>{
     let compact:String=value.chars().filter(|c|!c.is_whitespace()).collect();

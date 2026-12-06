@@ -9,7 +9,7 @@ const SERIES:&str=include_str!("../fixtures/series.html");
 const POSTPONEMENT:&str=include_str!("../fixtures/postponement.html");
 fn context(roles:Vec<SourceRole>)->ExtensionContextV1{ExtensionContextV1{extension_id:"de.aniworld".into(),provider_id:"aniworld".into(),source_roles:roles,observed_at:"2026-09-30T12:00:00Z".into(),targets:vec![]}}
 fn response(role:SourceRole,body:&str)->ResponseEnvelope{
-    let(id,url)=match role{SourceRole::RECENT=>("recent",route::RECENT),SourceRole::CALENDAR=>("calendar",route::CALENDAR),SourceRole::POSTPONEMENT=>("postponement",route::POSTPONEMENT),SourceRole::DIRECT=>("direct-0","https://aniworld.to/anime/stream/fixture-series/staffel-1/episode-1")};
+    let(id,url)=match role{SourceRole::RECENT=>("recent",route::RECENT),SourceRole::CALENDAR=>("calendar",route::CALENDAR),SourceRole::POSTPONEMENT=>("postponement",route::POSTPONEMENT),SourceRole::DIRECT=>("direct-0","https://aniworld.to/anime/fixture-series/staffel-1/episode-1")};
     ResponseEnvelope{request_id:id.into(),source_role:role,status:ExtensionResponseStatus::OK,http_status:Some(200),final_url:Some(url.into()),body_utf8:Some(body.into()),source_hash:Some("a".repeat(64))}
 }
 fn parse_input(c:ExtensionContextV1,responses:Vec<ResponseEnvelope>)->Vec<u8>{encode(&ParseInputV1{schema_version:1,context:c,responses},4*1024*1024).unwrap()}
@@ -26,23 +26,38 @@ fn target()->ExtensionTargetV1{ExtensionTargetV1{target_token:"t1".into(),provid
 #[test]fn plan_never_guesses_direct(){let mut c=context(vec![SourceRole::DIRECT]);let mut t=target();t.source_season=None;c.targets.push(t);assert!(release::release_plan(&c).unwrap().is_empty());c.targets[0]=target();c.targets[0].provider_url=Some("https://evil.test/1".into());assert!(release::release_plan(&c).unwrap().is_empty());}
 #[test]fn direct_cap_and_track_dedup(){let mut c=context(vec![SourceRole::DIRECT]);for i in 1..=8{let mut t=target();t.target_token=format!("t{i}");t.installment.number=Some(i.to_string());c.targets.push(t);}assert_eq!(release::release_plan(&c).unwrap().len(),4);}
 #[test]fn recent_sub_and_dub_separate(){let o=listing(SourceRole::RECENT,RECENT);assert_eq!(o.observations.len(),2);assert_eq!(o.observations[0].track,ObservationTrack::DE_SUB);assert_eq!(o.observations[1].track,ObservationTrack::DE_DUB);assert!(o.observations.iter().all(|o|o.claim_kind==ObservationClaimKind::RELEASE_LISTING&&o.provider_series_key.as_deref()==Some("fixture-series")));}
+/// A recent-table film row: the live site lists films as season 0, `S00` and `E01` badges.
+fn film_rows(route:&str,season_badge:&str,episode_badge:&str)->String{
+    RECENT.replace("/anime/fixture-series/staffel-1/episode-1",route).replace(">S01<",&format!(">{season_badge}<")).replace(">E01<",&format!(">{episode_badge}<"))
+}
 #[test]fn recent_films_keep_film_identity_without_a_season_or_episode_guess(){
-    let body=RECENT.replace("staffel-1/episode-1","filme/film-1").replace("S01 E01","Film 01");
-    let out=listing(SourceRole::RECENT,&body);
-    assert_eq!(out.response_reports[0].outcome,ExtensionReportOutcome::SUCCESS);
-    assert_eq!(out.observations.len(),2);
-    assert!(out.observations.iter().all(|o|o.installment.kind==ObservationInstallmentKind::FILM&&o.installment.number.as_deref()==Some("1")&&o.source_season.is_none()&&o.navigation_season.is_none()));
+    for route in ["/anime/fixture-series/staffel-0/episode-1","/anime/fixture-series/filme/film-1"]{
+        let out=listing(SourceRole::RECENT,&film_rows(route,"S00","E01"));
+        assert_eq!(out.response_reports[0].outcome,ExtensionReportOutcome::SUCCESS,"{route}");
+        assert_eq!(out.observations.len(),2,"{route}");
+        assert!(out.observations.iter().all(|o|o.installment.kind==ObservationInstallmentKind::FILM&&o.installment.number.as_deref()==Some("1")&&o.source_season.is_none()&&o.navigation_season.is_none()),"{route}");
+        assert!(out.observations.iter().all(|o|o.source_date_text.as_deref()==Some("30.09.2026")),"{route}");
+    }
     // The film URL is deliberately excluded from episode navigation plans.
-    let mut c=nav(NavigationTargetKind::EPISODE);c.provider_route_hint=Some("/anime/stream/fixture-series/filme/film-1".into());
+    let mut c=nav(NavigationTargetKind::EPISODE);c.provider_route_hint=Some("/anime/fixture-series/staffel-0/episode-1".into());
+    assert!(navigation::navigation_url(&c).is_none());
+    c.provider_route_hint=Some("/anime/fixture-series/filme/film-1".into());
     assert!(navigation::navigation_url(&c).is_none());
 }
 #[test]fn film_route_label_mismatch_and_hostile_routes_fail_closed(){
-    for route in ["filme/film-2","filme/film-01","filme/film-1/extra","filme/film-1?x=1"]{
-        let body=RECENT.replace("staffel-1/episode-1",route).replace("S01 E01","Film 01");
-        let out=listing(SourceRole::RECENT,&body);assert!(out.observations.is_empty());
-        assert_eq!(out.response_reports[0].outcome,ExtensionReportOutcome::PARTIAL);
+    for route in ["/anime/fixture-series/staffel-0/episode-2","/anime/fixture-series/staffel-0/episode-01","/anime/fixture-series/staffel-0/episode-1/extra","/anime/fixture-series/staffel-0/episode-1?x=1","/anime/fixture-series/filme/film-2","/anime/fixture-series/filme/film-01","/anime/fixture-series/filme/film-1/extra","/anime/fixture-series/filme/film-1?x=1","/anime/fixture-series/staffel-00/episode-1"]{
+        let out=listing(SourceRole::RECENT,&film_rows(route,"S00","E01"));assert!(out.observations.is_empty(),"{route}");
+        assert_eq!(out.response_reports[0].outcome,ExtensionReportOutcome::PARTIAL,"{route}");
     }
-    let body=RECENT.replace("staffel-1/episode-1","filme/film-1");
+    // A season-0 link whose badges claim a regular season or a different number is not a film.
+    for (season,episode) in [("S01","E01"),("S00","E02"),("S0","E01"),("S000","E01"),("Film","02")]{
+        let out=listing(SourceRole::RECENT,&film_rows("/anime/fixture-series/staffel-0/episode-1",season,episode));
+        assert!(out.observations.is_empty(),"{season} {episode}");assert_eq!(out.response_reports[0].outcome,ExtensionReportOutcome::PARTIAL,"{season} {episode}");
+    }
+    // The old "Film 01" badge spelling still names the same film.
+    assert_eq!(listing(SourceRole::RECENT,&film_rows("/anime/fixture-series/filme/film-1","Film","01")).observations.len(),2);
+    // A regular link with season-0 badges contradicts itself too.
+    let body=RECENT.replace(">S01<",">S00<");
     assert!(listing(SourceRole::RECENT,&body).observations.is_empty());
 }
 #[test]fn season_wide_postponement_retains_unknown_episode_and_raw_reason(){
@@ -96,7 +111,7 @@ fn target()->ExtensionTargetV1{ExtensionTargetV1{target_token:"t1".into(),provid
     let d=&bad_time.response_reports[0].diagnostics[0];
     assert_eq!(d.code,"AMBIGUOUS_OR_INVALID_ROW");
     assert!(d.message.starts_with("AMBIGUOUS_OR_INVALID_ROW: "),"{}",d.message);
-    assert!(d.message.len()<=256&&!d.message.contains("/anime/stream/"),"{}",d.message);
+    assert!(d.message.len()<=256&&!d.message.contains("/anime/"),"{}",d.message);
     let clean=listing(SourceRole::CALENDAR,CALENDAR);assert!(clean.response_reports[0].diagnostics.is_empty());
 }
 #[test]fn postponements_are_unbound_facts(){let o=listing(SourceRole::POSTPONEMENT,POSTPONEMENT);assert_eq!(o.observations.len(),2);assert!(o.observations.iter().all(|o|o.provider_series_key.is_none()&&o.claim_kind==ObservationClaimKind::CORRECTION&&o.parsed_timestamp.is_none()&&o.schedule_marker==ObservationScheduleMarker::POSTPONED));assert_ne!(o.observations[0].track,o.observations[1].track);}
@@ -116,33 +131,69 @@ fn target()->ExtensionTargetV1{ExtensionTargetV1{target_token:"t1".into(),provid
 }
 #[test]fn direct_requires_actual_track_and_hoster(){let mut c=context(vec![SourceRole::DIRECT]);c.targets.push(target());let o:ParseOutputV1=decode(&parse(&parse_input(c.clone(),vec![response(SourceRole::DIRECT,EPISODE)])),1048576).unwrap();assert_eq!(o.observations.len(),1);assert_eq!(o.observations[0].claim_kind,ObservationClaimKind::DIRECT_AVAILABILITY);c.targets[0].track=ObservationTrack::DE_DUB;let o:ParseOutputV1=decode(&parse(&parse_input(c,vec![response(SourceRole::DIRECT,EPISODE)])),1048576).unwrap();assert!(o.observations.is_empty());assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::SUCCESS);}
 #[test]fn direct_coordinate_mismatch_fails_closed(){
-    let body=EPISODE.replace("data-episode=\"1\"","data-episode=\"2\"");
+    let body=EPISODE.replace("· Episode 1","· Episode 2");
     let o=direct_result(&body);assert!(o.observations.is_empty());assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::FAILURE);
 }
 #[test]fn contradictory_language_markers_fail_closed_without_poisoning_other_recent_rows(){
-    let body=RECENT.replace("title=\"Episode 1 mit deutschen Untertiteln\"","title=\"Episode 1 mit englischen Untertiteln\"");
+    let body=RECENT.replacen("<tr data-kind=\"sub\">","<tr data-kind=\"dub\">",1);
     let o=listing(SourceRole::RECENT,&body);assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::PARTIAL);assert_eq!(o.observations.len(),1);assert_eq!(o.observations[0].track,ObservationTrack::DE_DUB);
-    let body=EPISODE.replace("title=\"mit Untertitel Deutsch\"","title=\"mit Untertitel Englisch\"");
+    let body=EPISODE.replace("data-language-label=\"Deutsch · Untertitel\"","data-language-label=\"Englisch · Untertitel\"");
     let o=direct_result(&body);assert!(o.observations.is_empty());assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::FAILURE);
 }
-#[test]fn repeated_foreign_data_lang_key_fails_closed(){
-    let body=EPISODE.replace("<img data-lang-key=\"2\" title=\"mit Untertitel Englisch\" alt=\"English subtitles\">","<img data-lang-key=\"2\" title=\"mit Untertitel Englisch\" alt=\"English subtitles\"><img data-lang-key=\"2\" title=\"auf Englisch\" alt=\"English dub\">");
+const EN_LANGUAGE:&str="title=\"Audio Japanisch · Untertitel Englisch\">";
+const EN_HOST:&str="data-language-id=\"2\">Fixture Host</button>\n          </li>\n";
+#[test]fn repeated_language_track_key_fails_closed(){
+    let body=EPISODE.replace("data-track-key=\"ja+en\" aria-pressed","data-track-key=\"ja+de\" aria-pressed");
     let o=direct_result(&body);assert!(o.observations.is_empty());assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::FAILURE);
 }
-#[test]fn distinct_foreign_data_lang_keys_do_not_poison_german_direct_track(){
-    let body=EPISODE.replace("<img data-lang-key=\"2\" title=\"mit Untertitel Englisch\" alt=\"English subtitles\">","<img data-lang-key=\"2\" title=\"mit Untertitel Englisch\" alt=\"English subtitles\"><img data-lang-key=\"4\" title=\"auf Französisch\" alt=\"French dub\">");
+#[test]fn distinct_foreign_track_keys_do_not_poison_german_direct_track(){
+    let body=EPISODE.replacen(EN_LANGUAGE,"title=\"Audio Japanisch · Untertitel Englisch\"></button><button type=\"button\" class=\"hb-lang hb-lang-item\" data-track-key=\"ja+fr\" title=\"Audio Japanisch · Untertitel Französisch\">",1)
+        .replacen(EN_HOST,"data-language-id=\"2\">Fixture Host</button>\n          </li>\n<li class=\"hb-host-li\" data-track-key=\"ja+fr\" data-hb-link-id=\"990003\"><button class=\"hb-host-item\" data-link-id=\"990003\" data-play-url=\"/r?t=fixture-token-990003\" data-language-label=\"Französisch · Untertitel\" data-track-key=\"ja+fr\">Fixture Host</button></li>\n",1);
     let o=direct_result(&body);assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::SUCCESS);assert_eq!(o.observations.len(),1);assert_eq!(o.observations[0].track,ObservationTrack::DE_SUB);
 }
-#[test]fn japanese_german_subtitle_asset_is_not_a_conflicting_foreign_track(){
-    let body=EPISODE.replace("<img data-lang-key=\"3\" title=\"mit Untertitel Deutsch\" alt=\"German subtitles\">","<img src=\"/public/img/japanese-german.svg\" data-lang-key=\"3\" title=\"mit Untertitel Deutsch\" alt=\"Ger-Sub, Deutscher Untertitel, Flagge, Sprache\">");
-    let o=direct_result(&body);assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::SUCCESS);assert_eq!(o.observations.len(),1);assert_eq!(o.observations[0].track,ObservationTrack::DE_SUB);
+fn with_german_dub(body:&str)->String{
+    body.replacen(EN_LANGUAGE,"title=\"Audio Japanisch · Untertitel Englisch\"></button><button type=\"button\" class=\"hb-lang hb-lang-item\" data-track-key=\"de\" title=\"Synchronisation Deutsch\">",1)
+        .replacen(EN_HOST,"data-language-id=\"2\">Fixture Host</button>\n          </li>\n<li class=\"hb-host-li\" data-track-key=\"de\" data-hb-link-id=\"990004\"><button class=\"hb-host-item\" data-link-id=\"990004\" data-play-url=\"/r?t=fixture-token-990004\" data-language-label=\"Deutsch · Synchron\" data-track-key=\"de\" data-language-id=\"1\">Fixture Host</button></li>\n",1)
 }
-#[test]fn split_cour_direct_uses_navigation_season_but_preserves_source_season(){let mut c=context(vec![SourceRole::DIRECT]);let mut t=target();t.source_season=Some(1);t.navigation_season=Some(2);t.installment.number=Some("15".into());c.targets.push(t);let plan=release::release_plan(&c).unwrap();assert_eq!(plan[0].url,"https://aniworld.to/anime/stream/fixture-series/staffel-2/episode-15");let body=EPISODE.replace("staffel-1/episode-1","staffel-2/episode-15").replace("data-season=\"1\"","data-season=\"2\"").replace("data-episode=\"1\"","data-episode=\"15\"");let mut r=response(SourceRole::DIRECT,&body);r.final_url=Some(plan[0].url.clone());let o:ParseOutputV1=decode(&parse(&parse_input(c,vec![r])),1048576).unwrap();assert_eq!(o.observations.len(),1);assert_eq!(o.observations[0].source_season,Some(1));assert_eq!(o.observations[0].navigation_season,Some(2));}
+#[test]fn german_dub_track_key_is_direct_de_dub(){
+    let mut c=context(vec![SourceRole::DIRECT]);let mut t=target();t.track=ObservationTrack::DE_DUB;c.targets.push(t);
+    let o:ParseOutputV1=decode(&parse(&parse_input(c,vec![response(SourceRole::DIRECT,&with_german_dub(EPISODE))])),1048576).unwrap();
+    assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::SUCCESS);assert_eq!(o.observations.len(),1);assert_eq!(o.observations[0].track,ObservationTrack::DE_DUB);
+    let mut c=nav(NavigationTargetKind::EPISODE);c.track=Some(ObservationTrack::DE_DUB);assert_eq!(navigate(c,&with_german_dub(EPISODE)).targets.len(),1);
+}
+#[test]fn host_rows_that_contradict_their_track_fail_closed(){
+    for body in [
+        // The key promises German audio, the label German subtitles.
+        with_german_dub(EPISODE).replace("data-language-label=\"Deutsch · Synchron\"","data-language-label=\"Deutsch · Untertitel\""),
+        // Row and button name different tracks or links.
+        EPISODE.replacen("data-hb-link-id=\"990001\"","data-hb-link-id=\"990009\"",1),
+        EPISODE.replacen("<li class=\"hb-host-li\" data-track-key=\"ja+de\"","<li class=\"hb-host-li\" data-track-key=\"ja+en\"",1),
+        // A host row for a track the language selector never declared.
+        EPISODE.replace("data-track-key=\"ja+en\" aria-pressed=\"false\"","data-track-key=\"ko+en\" aria-pressed=\"false\""),
+        // German audio with a German subtitle is not a known track shape.
+        EPISODE.replace("ja+de","de+de"),
+    ]{
+        let o=direct_result(&body);assert!(o.observations.is_empty());assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::FAILURE);
+    }
+}
+#[test]fn episode_title_context_is_required_and_exact(){
+    for (from,to) in [("· Staffel 1","· Season 1"),("· Episode 1","· Folge 1"),("· Staffel 1","· Staffel 01"),("Fixture Series\n","")]{
+        let body=EPISODE.replace(from,to);assert_ne!(body,EPISODE);
+        let o=direct_result(&body);assert!(o.observations.is_empty(),"{to}");assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::FAILURE);
+    }
+    let o=direct_result(&EPISODE.replace("Fixture Series\n","Fixture · Series\n"));assert_eq!(o.observations.len(),1);assert_eq!(o.observations[0].raw_title,"Fixture · Series");
+}
+#[test]fn invalid_hoster_links_are_not_availability(){
+    for body in [EPISODE.replace("data-play-url=\"/r?t=","data-play-url=\"/elsewhere?t="),EPISODE.replace("/r?t=fixture-token-990001","/r?t="),EPISODE.replace("990001","99x001")]{
+        let o=direct_result(&body);assert!(o.observations.is_empty());assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::SUCCESS);
+    }
+}
+#[test]fn split_cour_direct_uses_navigation_season_but_preserves_source_season(){let mut c=context(vec![SourceRole::DIRECT]);let mut t=target();t.source_season=Some(1);t.navigation_season=Some(2);t.installment.number=Some("15".into());c.targets.push(t);let plan=release::release_plan(&c).unwrap();assert_eq!(plan[0].url,"https://aniworld.to/anime/fixture-series/staffel-2/episode-15");let body=split_episode();let mut r=response(SourceRole::DIRECT,&body);r.final_url=Some(plan[0].url.clone());let o:ParseOutputV1=decode(&parse(&parse_input(c,vec![r])),1048576).unwrap();assert_eq!(o.observations.len(),1);assert_eq!(o.observations[0].source_season,Some(1));assert_eq!(o.observations[0].navigation_season,Some(2));}
 #[test]fn empty_truncated_irrelevant_antibot_fail_closed(){for body in ["","<html><body><h1>Neue Episoden</h1>","<html><body><h1>Shop</h1></body></html>","<html><body><h1>Checking your browser</h1></body></html>",include_str!("../fixtures/bot.html")]{let o=listing(SourceRole::RECENT,body);assert!(o.observations.is_empty());assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::FAILURE);}}
 #[test]fn malformed_dates_do_not_release(){for date in ["31.02.2026","99.09.2026","30.13.2026","30.09.XXXX"]{let o=listing(SourceRole::RECENT,&RECENT.replace("30.09.2026",date));assert!(o.observations.is_empty());assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::PARTIAL);}}
-#[test]fn malformed_coordinates_do_not_release(){for marker in ["S01 E02","S01 E1-3","S? E01","S01 E01.5"]{let o=listing(SourceRole::RECENT,&RECENT.replace("S01 E01",marker));assert!(o.observations.is_empty());}}
-#[test]fn unknown_tracks_fail_closed_without_release_authority(){let body=RECENT.replace("Episode 1 mit deutschen Untertiteln","unknown").replace("Deutsche Untertitel Flagge, German Subtitle Flag","unknown").replace("Episode 1 auf Deutsch","unknown").replace("Deutsche Flagge, German Flag","unknown");let o=listing(SourceRole::RECENT,&body);assert!(o.observations.is_empty());assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::PARTIAL);}
-#[test]fn known_foreign_tracks_are_ignored_without_poisoning_german_rows(){let body=RECENT.replace("Episode 1 mit deutschen Untertiteln","Episode 1 auf Englisch").replace("Deutsche Untertitel Flagge, German Subtitle Flag","Englische Flagge, English Flag");let o=listing(SourceRole::RECENT,&body);assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::SUCCESS);assert_eq!(o.observations.len(),1);assert_eq!(o.observations[0].track,ObservationTrack::DE_DUB);}
+#[test]fn malformed_coordinates_do_not_release(){for (from,to) in [(">E01<",">E02<"),(">E01<",">E1-3<"),(">S01<",">S?<"),(">E01<",">E01.5<"),(">S01<",">S01 E01<")]{let o=listing(SourceRole::RECENT,&RECENT.replace(from,to));assert!(o.observations.is_empty(),"{to}");assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::PARTIAL);}}
+#[test]fn unknown_tracks_fail_closed_without_release_authority(){let body=RECENT.replace("aria-label=\"Deutsch · Untertitel\"","aria-label=\"unknown\"").replace("aria-label=\"Deutsch · Synchron\"","aria-label=\"Deutsch\"");let o=listing(SourceRole::RECENT,&body);assert!(o.observations.is_empty());assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::PARTIAL);}
+#[test]fn known_foreign_tracks_are_ignored_without_poisoning_german_rows(){let body=RECENT.replace("aria-label=\"Deutsch · Untertitel\"","aria-label=\"Englisch · Untertitel\"");let o=listing(SourceRole::RECENT,&body);assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::SUCCESS);assert_eq!(o.observations.len(),1);assert_eq!(o.observations[0].track,ObservationTrack::DE_DUB);}
 #[test]fn duplicate_entries_collapse(){let o=listing(SourceRole::RECENT,include_str!("../fixtures/duplicate-row.html"));assert_eq!(o.observations,listing(SourceRole::RECENT,RECENT).observations);}
 #[test]fn dedup_preserves_same_coordinates_with_distinct_wall_dates(){
     let duplicate=include_str!("../fixtures/duplicate-row.html");let split=duplicate.replacen("30.09.2026","01.10.2026",1);
@@ -150,23 +201,72 @@ fn target()->ExtensionTargetV1{ExtensionTargetV1{target_token:"t1".into(),provid
     assert_eq!(o.observations.iter().filter(|v|v.track==ObservationTrack::DE_SUB).count(),2);
 }
 #[test]fn response_provenance_and_transport_fail_closed(){let c=context(vec![SourceRole::RECENT]);for variant in 0..4{let mut r=response(SourceRole::RECENT,RECENT);match variant{0=>r.final_url=Some(route::CALENDAR.into()),1=>r.source_hash=Some("X".repeat(64)),2=>r.http_status=Some(403),_=>r.status=ExtensionResponseStatus::CANCELLED};let o:ParseOutputV1=decode(&parse(&parse_input(c.clone(),vec![r])),1048576).unwrap();assert!(o.observations.is_empty());assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::FAILURE);}}
-#[test]fn overview_exact_and_bound(){let o=navigate(nav(NavigationTargetKind::OVERVIEW),SERIES);assert_eq!(o.targets.len(),1);assert_eq!(o.targets[0].url,"https://aniworld.to/anime/stream/fixture-series");assert_eq!(o.targets[0].request_id.as_deref(),Some("navigation"));}
+#[test]fn overview_exact_and_bound(){let o=navigate(nav(NavigationTargetKind::OVERVIEW),SERIES);assert_eq!(o.targets.len(),1);assert_eq!(o.targets[0].url,"https://aniworld.to/anime/fixture-series");assert_eq!(o.targets[0].request_id.as_deref(),Some("navigation"));}
 #[test]fn episode_exact_no_overview_fallback(){let c=nav(NavigationTargetKind::EPISODE);let o=navigate(c.clone(),EPISODE);assert_eq!(o.targets.len(),1);assert_eq!(o.targets[0].provider_episode.as_deref(),Some("1"));assert!(navigate(c,SERIES).targets.is_empty());}
-#[test]fn split_cour_uses_supplied_provider_coordinates(){let mut c=nav(NavigationTargetKind::EPISODE);c.source_season=Some(2);c.provider_episode=Some("15".into());let body=EPISODE.replace("staffel-1/episode-1","staffel-2/episode-15").replace("data-season=\"1\"","data-season=\"2\"").replace("data-episode=\"1\"","data-episode=\"15\"");let o=navigate(c,&body);assert_eq!(o.targets.len(),1);assert_eq!(o.targets[0].source_season,Some(2));assert_eq!(o.targets[0].provider_episode.as_deref(),Some("15"));}
-#[test]fn missing_episode_or_dub_never_returns_target(){let mut c=nav(NavigationTargetKind::EPISODE);c.track=Some(ObservationTrack::DE_DUB);assert!(navigate(c,EPISODE).targets.is_empty());let body=EPISODE.replace("watchEpisode","unavailable");assert!(navigate(nav(NavigationTargetKind::EPISODE),&body).targets.is_empty());}
-#[test]fn malformed_routes_plan_nothing(){for hint in ["https://evil.test/a","/anime/stream/other","/anime/stream/fixture-series/staffel-2","/anime/stream/fixture-series/staffel-1/episode-2"]{let mut c=nav(NavigationTargetKind::EPISODE);c.provider_route_hint=Some(hint.into());let o:NavigationPlanOutputV1=decode(&nav_plan(&encode(&c,65536).unwrap()),65536).unwrap();assert!(o.requests.is_empty());}}
-#[test]fn canonical_or_final_redirect_mismatch_fails(){let body=EPISODE.replace("rel=\"canonical\"","rel=\"other\"");assert!(navigate(nav(NavigationTargetKind::EPISODE),&body).targets.is_empty());let body=EPISODE.replace("https://aniworld.to/anime/stream/fixture-series/staffel-1/episode-1","https://aniworld.to/anime/stream/other/staffel-1/episode-1");assert!(navigate(nav(NavigationTargetKind::EPISODE),&body).targets.is_empty());}
+#[test]fn split_cour_uses_supplied_provider_coordinates(){let mut c=nav(NavigationTargetKind::EPISODE);c.source_season=Some(2);c.provider_episode=Some("15".into());let body=split_episode();let o=navigate(c,&body);assert_eq!(o.targets.len(),1);assert_eq!(o.targets[0].source_season,Some(2));assert_eq!(o.targets[0].provider_episode.as_deref(),Some("15"));}
+#[test]fn missing_episode_or_dub_never_returns_target(){let mut c=nav(NavigationTargetKind::EPISODE);c.track=Some(ObservationTrack::DE_DUB);assert!(navigate(c,EPISODE).targets.is_empty());assert!(navigate(nav(NavigationTargetKind::EPISODE),include_str!("../fixtures/missing-episode.html")).targets.is_empty());let body=EPISODE.replace("hb-host-item","unavailable");assert!(navigate(nav(NavigationTargetKind::EPISODE),&body).targets.is_empty());}
+#[test]fn malformed_routes_plan_nothing(){for hint in ["https://evil.test/a","/anime/other","/anime/fixture-series/staffel-2","/anime/fixture-series/staffel-1/episode-2","/anime/stream/fixture-series/staffel-1/episode-1"]{let mut c=nav(NavigationTargetKind::EPISODE);c.provider_route_hint=Some(hint.into());let o:NavigationPlanOutputV1=decode(&nav_plan(&encode(&c,65536).unwrap()),65536).unwrap();assert!(o.requests.is_empty());}}
+#[test]fn canonical_or_final_redirect_mismatch_fails(){let body=EPISODE.replace("rel=\"canonical\"","rel=\"other\"");assert!(navigate(nav(NavigationTargetKind::EPISODE),&body).targets.is_empty());let body=EPISODE.replace("href=\"/anime/fixture-series/staffel-1/episode-1\"","href=\"/anime/other/staffel-1/episode-1\"");assert!(navigate(nav(NavigationTargetKind::EPISODE),&body).targets.is_empty());}
 #[test]fn hostile_bytes_do_not_panic(){for body in ["<a href='unterminated>","<!-- unterminated","<main><div></main>","<img data-lang-key='3' data-lang-key='1'>","<script><h1>fake</h1>","😀<"]{let o=listing(SourceRole::RECENT,body);assert!(o.observations.is_empty());}}
-#[test]fn oversized_logical_list_fails_whole_response(){let row="<div class='col-md-12'><a href='/anime/stream/fixture-series/staffel-1/episode-1'><strong>A</strong><span class='blue2'>S01 E01</span><span class='elementFloatRight'>30.09.2026</span></a><img class='flag' title='auf Deutsch'></div>";let body=format!("<h1>Neue Episoden</h1><div class='newEpisodeList'>{}</div>",row.repeat(513));let o=listing(SourceRole::RECENT,&body);assert!(o.observations.is_empty());assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::FAILURE);}
-#[test]fn shuffled_row_fields_and_flags_keep_semantics(){let body=RECENT.replace("class=\"flag\" title=", "title=").replace("alt=\"Deutsche Flagge, German Flag\"", "class=\"flag\" alt=\"Deutsche Flagge, German Flag\"").replace("alt=\"Deutsche Untertitel Flagge, German Subtitle Flag\"", "class=\"flag\" alt=\"Deutsche Untertitel Flagge, German Subtitle Flag\"");assert_eq!(listing(SourceRole::RECENT,&body).observations,listing(SourceRole::RECENT,RECENT).observations);}
+#[test]fn oversized_logical_list_fails_whole_response(){let start=RECENT.find("<tr data-kind=\"sub\">").unwrap();let end=RECENT.find("<tr data-kind=\"dub\">").unwrap();let body=RECENT.replacen(&RECENT[start..end],&RECENT[start..end].repeat(513),1);let o=listing(SourceRole::RECENT,&body);assert!(o.observations.is_empty());assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::FAILURE);}
+#[test]fn shuffled_row_attributes_keep_semantics(){let body=RECENT.replace("<span class=\"track-lang-compact\" role=\"group\" aria-label=\"Deutsch · Untertitel\">","<span aria-label=\"Deutsch · Untertitel\" role=\"group\" class=\"track-lang-compact extra\">").replace("class=\"text-white text-decoration-none fw-medium\"","class=\"fw-medium\" title=\"Fixture Series\"");assert_eq!(listing(SourceRole::RECENT,&body).observations,listing(SourceRole::RECENT,RECENT).observations);}
 #[test]fn invalid_json_schema_identity_rejected(){for b in [b"{}".as_slice(),b"\xff",b"{\"schemaVersion\":2}",b"{\"schemaVersion\":1,\"schemaVersion\":1}"]{assert_eq!(plan(b),error());assert_eq!(parse(b),error());assert_eq!(nav_plan(b),error());assert_eq!(nav_parse(b),error());}let mut c=context(vec![SourceRole::RECENT]);c.provider_id="other".into();assert!(release::release_plan(&c).is_err());}
 
 #[test]fn calendar_series_root_preserves_forecast_coordinates_without_navigation_guess(){
     let o=listing(SourceRole::CALENDAR,CALENDAR);
     assert_eq!(o.observations.len(),2);
     assert!(o.observations.iter().all(|v|v.claim_kind==ObservationClaimKind::FORECAST&&v.source_season==Some(1)&&v.navigation_season.is_none()&&v.installment.number.as_deref()==Some("1")));
-    let explicit=CALENDAR.replace("href=\"/anime/stream/fixture-series\"","href=\"/anime/stream/fixture-series/staffel-2/episode-1\"");
+    let explicit=CALENDAR.replace("href=\"/anime/fixture-series\"","href=\"/anime/fixture-series/staffel-2/episode-1\"");
     assert!(listing(SourceRole::CALENDAR,&explicit).observations.iter().all(|v|v.source_season==Some(1)&&v.navigation_season==Some(2)));
-    let mismatch=CALENDAR.replace("href=\"/anime/stream/fixture-series\"","href=\"/anime/stream/fixture-series/staffel-2/episode-2\"");
+    let mismatch=CALENDAR.replace("href=\"/anime/fixture-series\"","href=\"/anime/fixture-series/staffel-2/episode-2\"");
     assert!(listing(SourceRole::CALENDAR,&mismatch).observations.is_empty());
+}
+
+fn split_episode()->String{EPISODE.replace("staffel-1/episode-1","staffel-2/episode-15").replace("· Staffel 1","· Staffel 2").replace("· Episode 1","· Episode 15")}
+#[test]fn recent_table_header_must_match_column_contract(){
+    for (from,to) in [("<th scope=\"col\" class=\"py-3\">Tag</th>",""),("Staffel</th>","Season</th>"),("Datum</th>","Datum</th><th>Extra</th>")]{
+        let o=listing(SourceRole::RECENT,&RECENT.replace(from,to));assert!(o.observations.is_empty());assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::FAILURE);
+    }
+}
+#[test]fn recent_rows_need_exactly_one_series_link_and_six_cells(){
+    for body in [
+        RECENT.replacen("<span class=\"text-white-50\">Mittwoch</span>","<a href=\"/anime/other/staffel-1/episode-1\">Other</a>",1),
+        RECENT.replacen("<td class=\"py-1 align-middle\"><span class=\"text-white-50\">Mittwoch</span></td>","",1),
+        RECENT.replacen("href=\"/anime/fixture-series/staffel-1/episode-1\"","href=\"/anime/fixture-series\"",1),
+        RECENT.replacen("href=\"/anime/fixture-series/staffel-1/episode-1\"","href=\"/anime/stream/fixture-series/staffel-1/episode-1\"",1),
+        RECENT.replacen("<tr data-kind=\"sub\">","<tr>",1),
+    ]{
+        let o=listing(SourceRole::RECENT,&body);assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::PARTIAL);
+        assert_eq!(o.observations.len(),1);assert_eq!(o.observations[0].track,ObservationTrack::DE_DUB);
+    }
+}
+#[test]fn recent_rows_keep_source_and_navigation_seasons(){
+    let body=RECENT.replace("/anime/fixture-series/staffel-1/episode-1","/anime/fixture-series/staffel-2/episode-1");
+    let o=listing(SourceRole::RECENT,&body);assert_eq!(o.observations.len(),2);
+    assert!(o.observations.iter().all(|v|v.source_season==Some(1)&&v.navigation_season==Some(2)&&v.source_date_text.as_deref()==Some("30.09.2026")&&v.source_time_text.is_none()));
+}
+#[test]fn legacy_markup_fails_closed(){
+    let legacy="<html><body><h1>Neue Episoden</h1><div class=\"newEpisodeList\"><div class=\"col-md-12\"><a href=\"/anime/stream/fixture-series/staffel-1/episode-1\"><strong>Fixture Series</strong><span class=\"blue2\">S01 E01</span><span class=\"elementFloatRight\">30.09.2026</span></a><img class=\"flag\" title=\"auf Deutsch\"></div></div></body></html>";
+    let o=listing(SourceRole::RECENT,legacy);assert!(o.observations.is_empty());assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::FAILURE);
+    let legacy_episode="<html><head><link rel=\"canonical\" href=\"https://aniworld.to/anime/fixture-series/staffel-1/episode-1\"></head><body><div class=\"series-title\"><h1>Fixture Series</h1></div><div class=\"hosterSiteTitle\" data-season=\"1\" data-episode=\"1\"></div></body></html>";
+    assert!(direct_result(legacy_episode).observations.is_empty());assert!(navigate(nav(NavigationTargetKind::EPISODE),legacy_episode).targets.is_empty());
+    let legacy_series="<html><head><link rel=\"canonical\" href=\"https://aniworld.to/anime/fixture-series\"></head><body><div class=\"series-title\"><h1>Fixture Series</h1></div></body></html>";
+    assert!(navigate(nav(NavigationTargetKind::OVERVIEW),legacy_series).targets.is_empty());
+}
+#[test]fn overview_canonical_widening_is_narrow(){
+    for canonical in ["/anime/fixture-series","/anime/fixture-series/staffel-3","https://aniworld.to/anime/fixture-series/staffel-1"]{
+        assert_eq!(navigate(nav(NavigationTargetKind::OVERVIEW),&SERIES.replace("/anime/fixture-series/staffel-1\"",&format!("{canonical}\""))).targets.len(),1,"{canonical}");
+    }
+    for canonical in ["/anime/other/staffel-1","/anime/fixture-series/staffel-1/episode-1","https://evil.test/anime/fixture-series/staffel-1"]{
+        assert!(navigate(nav(NavigationTargetKind::OVERVIEW),&SERIES.replace("/anime/fixture-series/staffel-1\"",&format!("{canonical}\""))).targets.is_empty(),"{canonical}");
+    }
+    let mut c=nav(NavigationTargetKind::OVERVIEW);c.source_season=Some(2);
+    assert!(navigate(c,SERIES).targets.is_empty());
+    assert!(navigate(nav(NavigationTargetKind::OVERVIEW),&SERIES.replace("series-hero__title","series-title")).targets.is_empty());
+}
+#[test]fn only_the_hidden_filter_placeholder_row_is_skipped(){
+    assert!(RECENT.contains("<tr class=\"new-episodes-empty\" hidden>"));
+    for body in [RECENT.replace("<tr class=\"new-episodes-empty\" hidden>","<tr class=\"new-episodes-empty\">"),RECENT.replace("<tr class=\"new-episodes-empty\" hidden>","<tr hidden>"),RECENT.replace("Keine Episoden für diesen Filter.","<a href=\"/anime/fixture-series/staffel-1/episode-1\">Fixture Series</a>")]{
+        let o=listing(SourceRole::RECENT,&body);assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::PARTIAL);assert_eq!(o.observations.len(),2);
+    }
 }

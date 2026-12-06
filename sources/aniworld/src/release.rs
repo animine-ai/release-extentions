@@ -1,4 +1,4 @@
-use alloc::{borrow::Cow,string::{String,ToString},vec,vec::Vec};
+use alloc::{string::{String,ToString},vec,vec::Vec};
 use arex_sdk::*;
 use bounded::{decode,encode};
 use crate::{error,identity,page,route,html::Document,Result};
@@ -9,7 +9,7 @@ fn skipped_rows(code:&str,rows:&[String])->ObservationDiagnosticV1{
     // module profile refuses.
     let mut message=String::from(code);let mut used=message.chars().count();
     for(i,row)in rows.iter().enumerate(){
-        let row=row.strip_prefix("/anime/stream/").unwrap_or(row);let separator=if i==0{": "}else{" "};
+        let row=row.strip_prefix("/anime/").unwrap_or(row);let separator=if i==0{": "}else{" "};
         let width=separator.chars().count()+row.chars().count();
         if used+width>240{message.push_str(" …");break;}
         message.push_str(separator);message.push_str(row);used+=width;
@@ -84,55 +84,41 @@ fn calendar_coordinates(label:&str)->Option<(i32,String,bool)>{
     }
     let second=words.next()?;let number=route::film_label(&route::join(&[first," ",second]))?;Some((0,number,true))
 }
-fn listing(c:&ExtensionContextV1,r:&ResponseEnvelope,d:&Document)->Result<(Vec<ProviderObservationV1>,bool,Vec<String>)>{
-    let calendar=r.source_role==SourceRole::CALENDAR;heading(d,if calendar{"Animekalender"}else{"Neue Episoden"})?;
-    let list=if calendar{0}else{d.unique(1..d.nodes.len(),|n|n.class("newEpisodeList"))?};
+/// Legacy calendar grammar. Since the December 2026 redesign the calendar page renders
+/// its schedule client-side from `/api/calendar`, so the live page no longer carries
+/// these sections and fails closed here (its heading is `Anime-Kalender`).
+fn calendar(c:&ExtensionContextV1,r:&ResponseEnvelope,d:&Document)->Result<(Vec<ProviderObservationV1>,bool,Vec<String>)>{
+    heading(d,"Animekalender")?;
     let mut out=vec![];let mut hashes=vec![];let mut rows=0;let mut partial=false;let mut skipped:Vec<String>=vec![];
     // A calendar day heading is shared by its episode links. Cache the validated
     // date, including a failed validation, so every row keeps the same outcome.
     let mut day_dates:Vec<(usize,Option<String>)>=vec![];
     let mut track_cache=page::TrackCache::new();
-    for a in d.descendants(list){
+    for a in d.descendants(0){
         if d.nodes[a].tag!="a"{continue;}let Some(href)=d.nodes[a].attr("href")else{continue;};
-        if !href.contains("/anime/stream/"){continue;}let section=if calendar{d.nearest_class(a,"calendarList")}else{None};if calendar&&section.is_none(){continue;}
+        if !(href.starts_with("/anime/")||href.starts_with("https://aniworld.to/anime/")){continue;}
+        let Some(section)=d.nearest_class(a,"calendarList")else{continue;};
         rows+=1;if rows>512{return Err(());}
         let parsed=(||->Result<Vec<ProviderObservationV1>>{
-            let film=if calendar{None}else{route::film(href)};
-            let route=if let Some((key,number))=&film{route::Route{key:key.clone(),season:None,episode:Some(number.clone())}}
-                else{route::parse(href).ok_or(())?};
-            if !calendar && film.is_none() && (route.season.is_none() || route.episode.is_none()){return Err(());}
-            let row=if calendar{a}else{d.nearest_class(d.nodes[a].parent,"col-md-12").ok_or(())?};
-            if !calendar&&d.descendants(row).filter(|i|d.nodes[*i].tag=="a").count()!=1{return Err(());}
-            let title_node=d.unique(d.descendants(a),|n|if calendar{n.tag=="h3"&&n.class("seriesTitle")}else{n.tag=="strong"})?;
+            let route=route::parse(href).ok_or(())?;
+            let title_node=d.unique(d.descendants(a),|n|n.tag=="h3"&&n.class("seriesTitle"))?;
             let title=d.text(title_node,1024)?;
-            let mut calendar_film=false;
-            let coordinates=if calendar{
-                let small=d.descendants(a).find(|i|d.nodes[*i].tag=="small").ok_or(())?;
-                let label=d.raw_text(small,256)?;
-                let (season,number,is_film)=calendar_coordinates(&label).ok_or(())?;calendar_film=is_film;(season,number)
-            }else{let coord=d.unique(d.descendants(a),|n|n.tag=="span"&&n.class("blue2"))?;let label=d.text(coord,64)?;
-                if film.is_some(){(0,route::film_label(&label).ok_or(())?)}else{route::label(&label).ok_or(())?}};
-            let(source_season,source_episode)=coordinates;
-            let is_film=film.is_some()||calendar_film;
+            let small=d.descendants(a).find(|i|d.nodes[*i].tag=="small").ok_or(())?;
+            let label=d.raw_text(small,256)?;let(source_season,source_episode,is_film)=calendar_coordinates(&label).ok_or(())?;
             if route.episode.as_ref().is_some_and(|number|number!=&source_episode){return Err(());}
             let number=source_episode;
             // Calendar series links prove no navigation season. Preserve the explicit
             // source label without assuming split/cour coordinates are interchangeable.
             let navigation_season=route.season;
-            let(date,time,approximate)=if calendar{
-                let section=section.ok_or(())?;
-                let index=if let Some(index)=day_dates.iter().position(|(n,_)|*n==section){index}
-                    else{let date=(||{let h=d.unique(d.descendants(section),|n|n.tag=="h3"&&!n.class("seriesTitle")).ok()?;route::date(&d.text(h,128).ok()?)})();day_dates.push((section,date));day_dates.len()-1};
-                let date=day_dates[index].1.as_deref().ok_or(())?;
-                let small=d.descendants(a).filter(|i|d.nodes[*i].tag=="small").nth(1).ok_or(())?;let text=d.text(small,256)?;
-                (Cow::Borrowed(date),Some(route::time(&text).ok_or(())?),text.contains('~'))
-            }else{let n=d.unique(d.descendants(a),|n|n.class("elementFloatRight"))?;(Cow::Owned(route::date(&d.text(n,128)?).ok_or(())?),None,false)};
-            let tracks=if calendar{page::tracks_cached(d,row,&mut track_cache)?}else{page::tracks(d,row)?};
-            let mut facts=vec![];for track in tracks{
+            let index=if let Some(index)=day_dates.iter().position(|(n,_)|*n==section){index}
+                else{let date=(||{let h=d.unique(d.descendants(section),|n|n.tag=="h3"&&!n.class("seriesTitle")).ok()?;route::date(&d.text(h,128).ok()?)})();day_dates.push((section,date));day_dates.len()-1};
+            let date=day_dates[index].1.as_deref().ok_or(())?;
+            let small=d.descendants(a).filter(|i|d.nodes[*i].tag=="small").nth(1).ok_or(())?;let text=d.text(small,256)?;
+            let(time,approximate)=(route::time(&text).ok_or(())?,text.contains('~'));
+            let mut facts=vec![];for track in page::tracks_cached(d,a,&mut track_cache)?{
                 let mut o=observation(c,r,Some(route.key.clone()),title.clone(),if is_film{None}else{Some(source_season)},navigation_season,Some(number.clone()),track);
                 if is_film{o.installment.kind=ObservationInstallmentKind::FILM;}
-                o.source_date_text=Some(date.to_string());o.source_time_text=time.clone();o.approximate=approximate;
-                if o.track==ObservationTrack::UNKNOWN{o.diagnostics.push(diagnostic("UNKNOWN_LANGUAGE_TRACK"));}facts.push(o);
+                o.source_date_text=Some(date.to_string());o.source_time_text=Some(time.clone());o.approximate=approximate;facts.push(o);
             }Ok(facts)
         })();
         match parsed{Ok(facts)=>for o in facts{push_unique(&mut out,&mut hashes,o)?;},Err(())=>{
@@ -142,6 +128,56 @@ fn listing(c:&ExtensionContextV1,r:&ResponseEnvelope,d:&Document)->Result<(Vec<P
                 .map(|t|t.split_whitespace().next().unwrap_or("").chars().filter(|c|c.is_ascii_alphanumeric()).take(12).collect()).unwrap_or_default();
             let shown=if label.is_empty(){href.to_string()}else{route::join(&[href,"(",&label,")"])};
             if skipped.len()<8&&!skipped.iter().any(|v|*v==shown){skipped.push(shown);}
+        }}
+    }
+    Ok((out,partial,skipped))
+}
+/// Recent listing since the December 2026 redesign: one `table.new-episodes-table`
+/// whose columns are fixed by its header; each `tbody tr[data-kind]` is one release.
+const RECENT_COLUMNS:[&str;6]=["Datum","Tag","Anime","Staffel","Episode","Sprache"];
+fn recent(c:&ExtensionContextV1,r:&ResponseEnvelope,d:&Document)->Result<(Vec<ProviderObservationV1>,bool,Vec<String>)>{
+    heading(d,"Neue Episoden")?;
+    let table=d.unique(1..d.nodes.len(),|n|n.tag=="table"&&n.class("new-episodes-table"))?;
+    let head=d.unique(d.descendants(table),|n|n.tag=="thead")?;
+    let columns:Vec<usize>=d.descendants(head).filter(|i|d.nodes[*i].tag=="th").collect();
+    if columns.len()!=RECENT_COLUMNS.len(){return Err(());}
+    for(n,want)in columns.iter().zip(RECENT_COLUMNS){if d.text(*n,64)?!=want{return Err(());}}
+    let body=d.unique(d.descendants(table),|n|n.tag=="tbody")?;
+    let mut out=vec![];let mut hashes=vec![];let mut rows=0;let mut partial=false;let mut skipped:Vec<String>=vec![];
+    for tr in d.descendants(body){
+        if d.nodes[tr].tag!="tr"{continue;}
+        rows+=1;if rows>512{return Err(());}
+        let links:Vec<usize>=d.descendants(tr).filter(|i|d.nodes[*i].tag=="a").collect();
+        // The page always ships one hidden, link-free placeholder row for its client-side
+        // language filter. Only that exact shape is skipped; a visible one is a bad row.
+        if d.nodes[tr].class("new-episodes-empty")&&d.nodes[tr].attr("hidden").is_some()&&links.is_empty(){continue;}
+        let parsed=(||->Result<Vec<ProviderObservationV1>>{
+            let cells:Vec<usize>=d.descendants(tr).filter(|i|d.nodes[*i].tag=="td"&&d.nodes[*i].parent==tr).collect();
+            if cells.len()!=RECENT_COLUMNS.len()||links.len()!=1||d.nodes[links[0]].parent!=cells[2]{return Err(());}
+            let href=d.nodes[links[0]].attr("href").ok_or(())?;
+            // Films are listed as season 0 (or /filme/film-N). A film has no source season and no
+            // navigation season, like the films of the calendar; its S00/E badges must name the same number.
+            let film=route::film(href);
+            let route=if let Some((key,number))=&film{route::Route{key:key.clone(),season:None,episode:Some(number.clone())}}
+                else{route::parse(href).ok_or(())?};
+            if film.is_none()&&(route.season.is_none()||route.episode.is_none()){return Err(());}
+            let title=d.text(links[0],1024)?;
+            let date=route::date(&d.text(cells[0],128)?).ok_or(())?;
+            let badges=route::join(&[&d.text(cells[3],16)?,&d.text(cells[4],16)?]);
+            let(source_season,number)=if film.is_some(){(0,route::zero_label(&badges).or_else(||route::film_label(&badges)).ok_or(())?)}
+                else{route::label(&badges).ok_or(())?};
+            if route.episode.as_ref()!=Some(&number){return Err(());}
+            let language=d.unique(d.descendants(cells[5]),|n|n.class("track-lang-compact"))?;
+            let track=page::row_track(d.nodes[language].attr("aria-label").ok_or(())?,d.nodes[tr].attr("data-kind").ok_or(())?)?;
+            Ok(track.into_iter().map(|track|{
+                let mut o=observation(c,r,Some(route.key.clone()),title.clone(),if film.is_some(){None}else{Some(source_season)},route.season,Some(number.clone()),track);
+                if film.is_some(){o.installment.kind=ObservationInstallmentKind::FILM;}
+                o.source_date_text=Some(date.clone());o
+            }).collect())
+        })();
+        match parsed{Ok(facts)=>for o in facts{push_unique(&mut out,&mut hashes,o)?;},Err(())=>{
+            partial=true;let href=links.first().and_then(|a|d.nodes[*a].attr("href")).unwrap_or("<row>");
+            if skipped.len()<8&&!skipped.iter().any(|v|v==href){skipped.push(href.to_string());}
         }}
     }
     Ok((out,partial,skipped))
@@ -208,7 +244,7 @@ pub fn parse(bytes:&[u8])->Vec<u8>{
             let p=plan.iter().find(|p|p.request_id==r.request_id&&p.source_role==r.source_role).ok_or(())?;
             let d=page::page(&r.status,r.http_status,r.final_url.as_deref(),r.body_utf8.as_deref(),r.source_hash.as_deref(),&p.url)?;
             let _=abi::diagnostic_text("de.aniworld HTML parsed");
-            let facts=match r.source_role{SourceRole::CALENDAR|SourceRole::RECENT=>listing(&input.context,r,&d),SourceRole::POSTPONEMENT=>postponed(&input.context,r,&d),SourceRole::DIRECT=>Ok((direct(&input.context,r,&d,p)?,false,vec![]))};
+            let facts=match r.source_role{SourceRole::CALENDAR=>calendar(&input.context,r,&d),SourceRole::RECENT=>recent(&input.context,r,&d),SourceRole::POSTPONEMENT=>postponed(&input.context,r,&d),SourceRole::DIRECT=>Ok((direct(&input.context,r,&d,p)?,false,vec![]))};
             let _=abi::diagnostic_text("de.aniworld facts parsed");facts
         })();
         let(outcome,diagnostics)=match result{

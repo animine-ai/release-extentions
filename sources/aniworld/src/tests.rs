@@ -323,3 +323,64 @@ fn split_episode()->String{EPISODE.replace("staffel-1/episode-1","staffel-2/epis
         assert_eq!(o.response_reports[0].outcome,ExtensionReportOutcome::FAILURE,"{url}");
     }
 }
+const CATALOG_PAGE:&str=include_str!("../fixtures/catalog.html");
+fn nav_raw(c:NavigationContextV1,body:&str,cap:usize)->Vec<u8>{
+    let expected=navigation::navigation_url(&c).unwrap_or_else(||"https://aniworld.to/invalid".into());
+    let i=NavigationParseInputV1{schema_version:1,context:c,responses:vec![NavigationResponseEnvelopeV1{request_id:"navigation".into(),status:ExtensionResponseStatus::OK,http_status:Some(200),final_url:Some(expected),body_utf8:Some(body.into()),source_hash:Some("a".repeat(64))}]};
+    let out=nav_parse(&encode(&i,4*1024*1024).unwrap());assert!(out.len()<=cap);out
+}
+fn catalog_context()->NavigationContextV1{let mut c=nav(NavigationTargetKind::CATALOG);c.provider_series_key=navigation::CATALOG_KEY.into();c}
+#[test]fn catalog_plans_the_full_list_only_for_the_marker(){
+    let out:NavigationPlanOutputV1=decode(&nav_plan(&encode(&catalog_context(),65536).unwrap()),65536).unwrap();
+    assert_eq!(out.requests.len(),1);assert_eq!(out.requests[0].url,"https://aniworld.to/animes");
+    let mut wrong=catalog_context();wrong.provider_series_key="fixture-series".into();
+    let out:NavigationPlanOutputV1=decode(&nav_plan(&encode(&wrong,65536).unwrap()),65536).unwrap();assert!(out.requests.is_empty());
+    let mut season=catalog_context();season.source_season=Some(1);
+    let out:NavigationPlanOutputV1=decode(&nav_plan(&encode(&season,65536).unwrap()),65536).unwrap();assert!(out.requests.is_empty());
+}
+#[test]fn catalog_reads_key_title_and_alternative_names(){
+    let out:NavigationCatalogOutputV1=decode(&nav_raw(catalog_context(),CATALOG_PAGE,navigation::CATALOG_OUTPUT_BYTES),navigation::CATALOG_OUTPUT_BYTES).unwrap();
+    assert_eq!(out.entries.len(),6,"the item with an invalid key is skipped");
+    let first=&out.entries[0];assert_eq!(first.provider_series_key,"demons-ascension");assert_eq!(first.title,"Demon's Ascension");
+    assert_eq!(first.aliases[0],"mo tian ji","the title in front of the first name is removed");
+    assert!(first.aliases.iter().all(|a|a!="demon's ascension"));
+    let frieren=out.entries.iter().find(|e|e.provider_series_key=="frieren-beyond-journeys-end").unwrap();
+    assert_eq!(frieren.title,"Frieren: Beyond Journey's End");
+    assert!(frieren.aliases.iter().any(|a|a.contains("sousou no frieren")),"{:?}",frieren.aliases);
+    assert!(out.entries.iter().all(|e|e.aliases.len()<=24));
+}
+#[test]fn catalog_fails_closed_without_the_list(){
+    for body in [SERIES,"<html><head><link rel=\"canonical\" href=\"/animes\"></head><body></body></html>"]{
+        let out:NavigationCatalogOutputV1=decode(&nav_raw(catalog_context(),body,navigation::CATALOG_OUTPUT_BYTES),navigation::CATALOG_OUTPUT_BYTES).unwrap();
+        assert!(out.entries.is_empty());
+    }
+    let mut c=catalog_context();let expected=navigation::navigation_url(&c).unwrap();c.target_token="x".into();
+    let i=NavigationParseInputV1{schema_version:1,context:c,responses:vec![NavigationResponseEnvelopeV1{request_id:"navigation".into(),status:ExtensionResponseStatus::OK,http_status:Some(200),final_url:Some("https://aniworld.to/other".into()),body_utf8:Some(CATALOG_PAGE.into()),source_hash:Some("a".repeat(64))}]};
+    let _=expected;let out:NavigationCatalogOutputV1=decode(&nav_parse(&encode(&i,4*1024*1024).unwrap()),navigation::CATALOG_OUTPUT_BYTES).unwrap();
+    assert!(out.entries.is_empty(),"another final URL is not the list");
+}
+#[test]fn season_lists_seasons_and_episodes_of_the_shown_season(){
+    let c=nav(NavigationTargetKind::SEASON);
+    let out:NavigationSeasonOutputV1=decode(&nav_raw(c.clone(),SERIES,65536),65536).unwrap();
+    assert_eq!(out.provider_series_key,"fixture-series");assert_eq!(out.source_season,Some(1));
+    assert_eq!(out.seasons,vec![1]);assert_eq!(out.episodes,vec!["1".to_string()]);
+    let more=SERIES.replacen("href=\"/anime/fixture-series/staffel-1/episode-1\"","href=\"/anime/fixture-series/staffel-1/episode-1\"></a><a href=\"/anime/fixture-series/staffel-1/episode-12\"></a><a href=\"/anime/fixture-series/staffel-1/episode-2\"></a><a href=\"/anime/fixture-series/staffel-3\"></a><a href=\"/anime/fixture-series/staffel-0\"></a><a href=\"/anime/other/staffel-2\"",1);
+    let out:NavigationSeasonOutputV1=decode(&nav_raw(c,&more,65536),65536).unwrap();
+    assert_eq!(out.seasons,vec![1,3],"season 0 and other series are not seasons");
+    assert_eq!(out.episodes,vec!["1","2","12"]);
+    let out:NavigationSeasonOutputV1=decode(&nav_raw(nav(NavigationTargetKind::SEASON),RECENT,65536),65536).unwrap();
+    assert!(out.seasons.is_empty()&&out.source_season.is_none(),"not a series page");
+}
+/// `AREX_CATALOG_PAGE=/path/to/animes.html cargo test -- --ignored live_catalog`: reads a saved live list. The guest
+/// SDK reader caps arrays at 512 items, so the full answer is checked by its text here; the host reads it whole.
+#[test]#[ignore]fn live_catalog(){
+    extern crate std;
+    let Ok(path)=std::env::var("AREX_CATALOG_PAGE")else{return;};
+    let body=std::fs::read_to_string(path).unwrap();
+    let entries=page::catalog(&body).unwrap();
+    let raw=nav_raw(catalog_context(),&body,navigation::CATALOG_OUTPUT_BYTES);
+    let text=std::string::String::from_utf8(raw.clone()).unwrap();
+    std::println!("entries={} output={}B aliases={}",entries.len(),raw.len(),entries.iter().map(|e|e.aliases.len()).sum::<usize>());
+    for e in entries.iter().filter(|e|e.provider_series_key.contains("attack-on-titan")||e.provider_series_key.contains("kaguya-sama")){std::println!("{} | {} | {:?}",e.provider_series_key,e.title,e.aliases);}
+    assert!(entries.len()>2000);assert_eq!(text.matches("\"providerSeriesKey\"").count(),entries.len());
+}

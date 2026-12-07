@@ -58,8 +58,10 @@ impl Wire for ExtensionGuestErrorCode { fn from_value(v:Value)->Result<Self,boun
 
 #[derive(Clone,Debug,PartialEq,Eq)]
 #[allow(non_camel_case_types)]
-pub enum NavigationTargetKind { OVERVIEW,EPISODE }
-impl Wire for NavigationTargetKind { fn from_value(v:Value)->Result<Self,bounded::Error>{let s=String::from_value(v)?;match s.as_str(){"OVERVIEW"=>Ok(Self::OVERVIEW),"EPISODE"=>Ok(Self::EPISODE),_=>Err(bounded::Error::Json)}} fn to_value(&self)->Value{Value::Text(String::from(match self{Self::OVERVIEW=>"OVERVIEW",Self::EPISODE=>"EPISODE",}))} }
+/// CATALOG and SEASON are optional: a host only asks them of an extension it already grants
+/// OVERVIEW_NAVIGATION, and an extension without them answers its usual error, which the host reads as "not supported".
+pub enum NavigationTargetKind { OVERVIEW,EPISODE,CATALOG,SEASON }
+impl Wire for NavigationTargetKind { fn from_value(v:Value)->Result<Self,bounded::Error>{let s=String::from_value(v)?;match s.as_str(){"OVERVIEW"=>Ok(Self::OVERVIEW),"EPISODE"=>Ok(Self::EPISODE),"CATALOG"=>Ok(Self::CATALOG),"SEASON"=>Ok(Self::SEASON),_=>Err(bounded::Error::Json)}} fn to_value(&self)->Value{Value::Text(String::from(match self{Self::OVERVIEW=>"OVERVIEW",Self::EPISODE=>"EPISODE",Self::CATALOG=>"CATALOG",Self::SEASON=>"SEASON",}))} }
 
 #[derive(Clone,Debug,PartialEq,Eq)]
 pub struct InstallmentV1 {
@@ -249,6 +251,35 @@ pub targets: Vec<ProviderNavigationTargetV1>,
 }
 impl Wire for NavigationParseOutputV1 { fn from_value(v:Value)->Result<Self,bounded::Error>{let mut f=Fields::new(v,&["schemaVersion","targets"])?;Ok(Self{schema_version:f.take("schemaVersion")?,targets:f.take("targets")?,})} fn to_value(&self)->Value{Value::Object(alloc::vec![(Cow::Borrowed("schemaVersion"),self.schema_version.to_value()),(Cow::Borrowed("targets"),self.targets.to_value()),])} }
 
+/// One series of the provider's full list: its key, the title the provider shows and the other names it lists.
+#[derive(Clone,Debug,PartialEq,Eq)]
+pub struct CatalogEntryV1 {
+pub provider_series_key: String,
+pub title: String,
+pub aliases: Vec<String>,
+}
+impl Wire for CatalogEntryV1 { fn from_value(v:Value)->Result<Self,bounded::Error>{let mut f=Fields::new(v,&["providerSeriesKey","title","aliases"])?;Ok(Self{provider_series_key:f.take("providerSeriesKey")?,title:f.take("title")?,aliases:f.take("aliases")?,})} fn to_value(&self)->Value{Value::Object(alloc::vec![(Cow::Borrowed("providerSeriesKey"),self.provider_series_key.to_value()),(Cow::Borrowed("title"),self.title.to_value()),(Cow::Borrowed("aliases"),self.aliases.to_value()),])} }
+
+/// Answer to a CATALOG request. An empty list means the page could not be read.
+#[derive(Clone,Debug,PartialEq,Eq)]
+pub struct NavigationCatalogOutputV1 {
+pub schema_version: i32,
+pub entries: Vec<CatalogEntryV1>,
+}
+impl Wire for NavigationCatalogOutputV1 { fn from_value(v:Value)->Result<Self,bounded::Error>{let mut f=Fields::new(v,&["schemaVersion","entries"])?;Ok(Self{schema_version:f.take("schemaVersion")?,entries:f.take("entries")?,})} fn to_value(&self)->Value{Value::Object(alloc::vec![(Cow::Borrowed("schemaVersion"),self.schema_version.to_value()),(Cow::Borrowed("entries"),self.entries.to_value()),])} }
+
+/// Answer to a SEASON request: every season the series page links, the season the page shows and that season's
+/// episode numbers. `seasons` is empty when the page could not be read.
+#[derive(Clone,Debug,PartialEq,Eq)]
+pub struct NavigationSeasonOutputV1 {
+pub schema_version: i32,
+pub provider_series_key: String,
+pub seasons: Vec<i32>,
+pub source_season: Option<i32>,
+pub episodes: Vec<String>,
+}
+impl Wire for NavigationSeasonOutputV1 { fn from_value(v:Value)->Result<Self,bounded::Error>{let mut f=Fields::new(v,&["schemaVersion","providerSeriesKey","seasons","sourceSeason","episodes"])?;Ok(Self{schema_version:f.take("schemaVersion")?,provider_series_key:f.take("providerSeriesKey")?,seasons:f.take("seasons")?,source_season:f.take("sourceSeason")?,episodes:f.take("episodes")?,})} fn to_value(&self)->Value{Value::Object(alloc::vec![(Cow::Borrowed("schemaVersion"),self.schema_version.to_value()),(Cow::Borrowed("providerSeriesKey"),self.provider_series_key.to_value()),(Cow::Borrowed("seasons"),self.seasons.to_value()),(Cow::Borrowed("sourceSeason"),self.source_season.to_value()),(Cow::Borrowed("episodes"),self.episodes.to_value()),])} }
+
 #[derive(Clone,Debug,PartialEq,Eq)]
 pub struct NavigationParseInputV1 {
 pub schema_version: i32,
@@ -412,6 +443,26 @@ impl Validate for NavigationParseOutputV1 { fn validate(&self) -> Result<(), bou
 bounded::ensure(*&self.schema_version == 1)?;
 bounded::ensure(self.targets.len() <= 1)?;
 for v in &self.targets { v.validate()?; }
+Ok(()) } }
+impl Validate for CatalogEntryV1 { fn validate(&self) -> Result<(), bounded::Error> {
+bounded::text(&self.provider_series_key, 128)?;
+bounded::text(&self.title, 512)?;
+bounded::ensure(self.aliases.len() <= 24)?;
+for v in &self.aliases { bounded::text(v, 256)?; }
+Ok(()) } }
+impl Validate for NavigationCatalogOutputV1 { fn validate(&self) -> Result<(), bounded::Error> {
+bounded::ensure(*&self.schema_version == 1)?;
+bounded::ensure(self.entries.len() <= 8000)?;
+for v in &self.entries { v.validate()?; }
+Ok(()) } }
+impl Validate for NavigationSeasonOutputV1 { fn validate(&self) -> Result<(), bounded::Error> {
+bounded::ensure(*&self.schema_version == 1)?;
+bounded::text(&self.provider_series_key, 128)?;
+bounded::ensure(self.seasons.len() <= 256)?;
+for v in &self.seasons { bounded::ensure((1..=9999).contains(v))?; }
+if let Some(v) = &self.source_season { bounded::ensure((1..=9999).contains(v))?; }
+bounded::ensure(self.episodes.len() <= 4096)?;
+for v in &self.episodes { bounded::text(v, 32)?; }
 Ok(()) } }
 impl Validate for NavigationParseInputV1 { fn validate(&self) -> Result<(), bounded::Error> {
 bounded::ensure(*&self.schema_version == 1)?;

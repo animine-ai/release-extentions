@@ -6,6 +6,8 @@ pub const RECENT:&str="https://aniworld.to/neue-episoden";
 /// The pinned postponement thread, asked for by its id: AniWorld redirects it to a slug naming the last update
 /// (`/faqs/15422-animeverschiebungen-0612-1415`), which changes with every edit.
 pub const POSTPONEMENT:&str="https://aniworld.to/faqs/15422";
+/// The full alphabetical list of series, with every series key, title and the alternative names AniWorld searches.
+pub const CATALOG:&str="https://aniworld.to/animes";
 /// The final URL of a postponement answer: the thread itself or its current slug, nothing else.
 pub fn postponement_final(value:Option<&str>)->Option<String>{
     let value=value?;if value==POSTPONEMENT{return Some(value.into());}

@@ -90,7 +90,9 @@
       "type": "string",
       "enum": [
         "OVERVIEW",
-        "EPISODE"
+        "EPISODE",
+        "CATALOG",
+        "SEASON"
       ]
     },
     "InstallmentV1": {
@@ -1795,6 +1797,98 @@
       "required": [
         "signed",
         "signatures"
+      ],
+      "additionalProperties": false
+    },
+    "CatalogEntryV1": {
+      "type": "object",
+      "properties": {
+        "providerSeriesKey": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "aliases": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "maxItems": 24
+        }
+      },
+      "required": [
+        "providerSeriesKey",
+        "title",
+        "aliases"
+      ],
+      "additionalProperties": false
+    },
+    "NavigationCatalogOutputV1": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CatalogEntryV1"
+          },
+          "maxItems": 8000
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "entries"
+      ],
+      "additionalProperties": false
+    },
+    "NavigationSeasonOutputV1": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": {
+          "const": 1
+        },
+        "providerSeriesKey": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "seasons": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9999
+          },
+          "maxItems": 256
+        },
+        "sourceSeason": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 9999
+        },
+        "episodes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "maxItems": 4096
+        }
+      },
+      "required": [
+        "schemaVersion",
+        "providerSeriesKey",
+        "seasons",
+        "sourceSeason",
+        "episodes"
       ],
       "additionalProperties": false
     }

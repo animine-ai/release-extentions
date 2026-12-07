@@ -23,7 +23,7 @@ pub fn parse(bytes:&[u8])->Vec<u8> {
 }
 fn coordinates(c:&NavigationContextV1)->bool {
     identity(&c.extension_id,&c.provider_id) && c.provider_series_key=="series-1" && c.source_season==Some(2) &&
-    match c.target_kind { NavigationTargetKind::OVERVIEW=>c.provider_episode.is_none() && c.track.is_none(), NavigationTargetKind::EPISODE=>c.provider_episode.as_deref()==Some("15") && c.track==Some(ObservationTrack::DE_SUB) }
+    match c.target_kind { NavigationTargetKind::OVERVIEW=>c.provider_episode.is_none() && c.track.is_none(), NavigationTargetKind::EPISODE=>c.provider_episode.as_deref()==Some("15") && c.track==Some(ObservationTrack::DE_SUB), _=>false }
 }
 pub fn nav_plan(bytes:&[u8])->Vec<u8> {
     let Ok(c)=decode::<NavigationContextV1>(bytes,65536) else{return error();};if !coordinates(&c){return error();}
@@ -33,7 +33,7 @@ pub fn nav_parse(bytes:&[u8])->Vec<u8> {
     let Ok(input)=decode::<NavigationParseInputV1>(bytes,4*1024*1024) else{return error();};
     let c=input.context;if !coordinates(&c) || input.responses.len()!=1{return error();}let r=&input.responses[0];
     if r.request_id!="nav-1" || r.status!=ExtensionResponseStatus::OK || r.body_utf8.as_deref()!=Some("fixture-nav-v1") || r.final_url.as_deref()!=Some("https://example.org/nav-source") || r.http_status!=Some(200) || r.source_hash.as_ref().map(|s|s.len()!=64).unwrap_or(true){return error();}
-    let url=match c.target_kind{NavigationTargetKind::OVERVIEW=>"https://example.org/series/1",NavigationTargetKind::EPISODE=>"https://example.org/series/1/episode/15"};
+    let url=match c.target_kind{NavigationTargetKind::OVERVIEW=>"https://example.org/series/1",NavigationTargetKind::EPISODE=>"https://example.org/series/1/episode/15",_=>return error()};
     let _=abi::diagnostic_text("fixture navigation");
     encode(&NavigationParseOutputV1{schema_version:1,targets:vec![ProviderNavigationTargetV1{schema_version:1,extension_id:c.extension_id,provider_id:c.provider_id,target_kind:c.target_kind,provider_series_key:c.provider_series_key,source_season:c.source_season,provider_episode:c.provider_episode,track:c.track,url:String::from(url),request_id:Some(r.request_id.clone()),source_hash:r.source_hash.clone(),diagnostics:vec![]}]},65536).unwrap_or_else(|_|error())
 }
